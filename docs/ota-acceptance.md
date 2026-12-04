@@ -1,6 +1,6 @@
 # OTA on-device acceptance
 
-Status: steps 1-6 and the recovery button have been run on hardware (2026-11-25), and the Wi-Fi outage cases (issue #22) the power cuts (issue #23) and the crash before `setup()` (issue #24) on 2026-11-26, and the power cut inside the confirmation window (issue #35) on 2026-11-27; the items under "Still open" have not. Results are in the table below.
+Status: steps 1-6 and the recovery button have been run on hardware (2026-11-25), and the Wi-Fi outage cases (issue #22) the power cuts (issue #23) and the crash before `setup()` (issue #24) on 2026-11-26, the power cut inside the confirmation window (issue #35) on 2026-11-27, and Case C with a dark server plus the reset rule (issues #39, #40) on 2026-12-03/04; the item under "Still open" has not. Results are in the table below.
 
 Setup: a C3 on USB, the firmware from this branch built with a throwaway release key in `keys.h` (never the real one), a local HTTPS server using a throwaway CA, and `-DPLANE_RADAR_BUILD=N` / a temporary `config::kOtaHost` pointing at the server. `scripts/ota_release.py` signs the manifests. `scripts/ota_rig.py` automates all of it: `init` makes the throwaway keys and certificates, `build N` makes a throwaway image (HEAD plus uncommitted changes, with an optional `--window` for the confirmation time), `upload N` flashes it, `serve N` signs and serves it, and `capture` logs serial across USB resets. The cable pull and the AP power-down stay manual. Spike helpers are in `git stash` (`ota-spike`), reference only.
 
@@ -144,6 +144,19 @@ Both runs used a 30-minute confirmation window (1800 s) so the cable could be pu
 - USB drops with the cable, so the boot lines can be missed (the first fix run missed them). The `ota: check starting` line therefore repeats the power-cut note.
 - A bad build that hangs and is then power-cycled by hand is retried rather than blacklisted. The armed loop watchdog normally resets a hang first.
 
+## Run on 2026-12-03/04: Case C with a dark server, and the reset rule (issues #39, #40; throwaway key, local HTTPS)
+
+| Step | Observed | Result |
+|------|----------|--------|
+| Before the fix: USB reset 17 s into the window (build 60 to 61, 300 s window) | `build 61 failed and was rolled back; blacklisted`, blacklist `[31,41,53,61]`, no crash. Only `ESP_RST_POWERON` counted as benign. This is #40 | **bug** |
+| After the fix (#41, build 70 to 71): USB reset about 40 s into the window | Back on build 70, `reset before the new build was confirmed, not a fault; it will be tried again`, blacklist unchanged. Server log shows `fw71.bin` fetched again at 22:11:43 and the board then ran 71 on `app1`. The serial capture had ended, so the second install and confirm lines were not logged | **pass** |
+| Case C, clean run (build 70 to 72, 120 s window, server stopped 3 s after the install) | Installed 07:33:21, booted `awaiting confirmation` 07:33:23, `new build confirmed` 07:35:22 (119 s), first check afterwards 07:38:22 `fetch_failed`. `/api/crash-log`: `pending:0`, blacklist `[31,41,53,61]` unchanged | **pass** |
+
+- The bootloader reverts an unconfirmed build on the first reset of any kind, so "several reboots with the new build unconfirmed" collapses to: the first reset returns to the old build (retried, not blacklisted), and later resets are on that build. Only one such reset was exercised after the fix, then a reinstall.
+- A reset button or USB reset is now treated like a power cut. A panic, a watchdog or a brownout still blacklists; the new classification was not re-run on hardware, only in the unit tests.
+- Starting `ota_rig.py capture` opens the serial port, which resets the board. Start it before the run, not during.
+- Unexplained, not reproduced: after the reinstall of 71 the board booted 71 as `awaiting confirmation` at 07:14 (about nine hours later, after a capture-triggered reset) and had not logged `new build confirmed` ten minutes into a 300 s window. A reflash cleared it, and build 72 confirmed normally.
+
 ## Still open
 
-- Case C across several reboots; Wi-Fi radio actually off (AP powered down) during a check and after an install.
+- Wi-Fi radio actually off (AP or device blocked) during a check and right after an install.
