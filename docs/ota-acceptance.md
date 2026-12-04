@@ -1,6 +1,6 @@
 # OTA on-device acceptance
 
-Status: steps 1-6 and the recovery button have been run on hardware (2026-11-25), and the Wi-Fi outage cases (issue #22) the power cuts (issue #23) and the crash before `setup()` (issue #24) on 2026-11-26, and the power cut inside the confirmation window (issue #35) on 2026-11-27; the items under "Still open" have not. Results are in the table below.
+Status: steps 1-6 and the recovery button have been run on hardware (2026-11-25), and the Wi-Fi outage cases (issue #22) the power cuts (issue #23) and the crash before `setup()` (issue #24) on 2026-11-26, the power cut inside the confirmation window (issue #35) on 2026-11-27, Case C with a dark server plus the reset rule (issues #39, #40) on 2026-12-03/04, and the radio-off cases (#39) on 2026-12-04. Results are in the table below.
 
 Setup: a C3 on USB, the firmware from this branch built with a throwaway release key in `keys.h` (never the real one), a local HTTPS server using a throwaway CA, and `-DPLANE_RADAR_BUILD=N` / a temporary `config::kOtaHost` pointing at the server. `scripts/ota_release.py` signs the manifests. `scripts/ota_rig.py` automates all of it: `init` makes the throwaway keys and certificates, `build N` makes a throwaway image (HEAD plus uncommitted changes, with an optional `--window` for the confirmation time), `upload N` flashes it, `serve N` signs and serves it, and `capture` logs serial across USB resets. The cable pull and the AP power-down stay manual. Spike helpers are in `git stash` (`ota-spike`), reference only.
 
@@ -144,6 +144,35 @@ Both runs used a 30-minute confirmation window (1800 s) so the cable could be pu
 - USB drops with the cable, so the boot lines can be missed (the first fix run missed them). The `ota: check starting` line therefore repeats the power-cut note.
 - A bad build that hangs and is then power-cycled by hand is retried rather than blacklisted. The armed loop watchdog normally resets a hang first.
 
+## Run on 2026-12-03/04: Case C with a dark server, and the reset rule (issues #39, #40; throwaway key, local HTTPS)
+
+| Step | Observed | Result |
+|------|----------|--------|
+| Before the fix: USB reset 17 s into the window (build 60 to 61, 300 s window) | `build 61 failed and was rolled back; blacklisted`, blacklist `[31,41,53,61]`, no crash. Only `ESP_RST_POWERON` counted as benign. This is #40 | **bug** |
+| After the fix (#41, build 70 to 71): USB reset about 40 s into the window | Back on build 70, `reset before the new build was confirmed, not a fault; it will be tried again`, blacklist unchanged. Server log shows `fw71.bin` fetched again at 22:11:43 and the board then ran 71 on `app1`. The serial capture had ended, so the second install and confirm lines were not logged | **pass** |
+| Case C, clean run (build 70 to 72, 120 s window, server stopped 3 s after the install) | Installed 07:33:21, booted `awaiting confirmation` 07:33:23, `new build confirmed` 07:35:22 (119 s), first check afterwards 07:38:22 `fetch_failed`. `/api/crash-log`: `pending:0`, blacklist `[31,41,53,61]` unchanged | **pass** |
+
+- The bootloader reverts an unconfirmed build on the first reset of any kind, so "several reboots with the new build unconfirmed" collapses to: the first reset returns to the old build (retried, not blacklisted), and later resets are on that build. Only one such reset was exercised after the fix, then a reinstall.
+- A reset button or USB reset is now treated like a power cut. A panic, a watchdog or a brownout still blacklists; the new classification was not re-run on hardware, only in the unit tests.
+- Starting `ota_rig.py capture` opens the serial port, which resets the board. Start it before the run, not during.
+- Unexplained, not reproduced: after the reinstall of 71 the board booted 71 as `awaiting confirmation` at 07:14 (about nine hours later, after a capture-triggered reset) and had not logged `new build confirmed` ten minutes into a 300 s window. A reflash cleared it, and build 72 confirmed normally.
+
+## Run on 2026-12-04: Wi-Fi radio off during a check and after an install (issue #39; throwaway key, local HTTPS)
+
+The AP could not be powered down: the home network is an eero mesh, so unplugging one node only lets the board roam to another. An eero device block was tried first and does not drop the association either: the board stayed on Wi-Fi and every HTTPS call failed with `X509 - Certificate verification failed` (the eero answers for the blocked device), which is the same as the dark-server runs. So the radio was taken away on the board instead, with a temporary hook that was never committed: a task calls `WiFi.disconnect(true)` and `WiFi.mode(WIFI_OFF)` every 250 ms for 120 s, which also defeats the reconnect loop's `WiFi.begin()`. The hook fired 15 s into the first check of a boot (case 1) and 10 s after a boot that was awaiting confirmation (case 2). Builds 75 (flashed over USB) to 76, 300 s confirmation window, image served at 20 kB/s so the download lasts about 90 s. Case 2 was repeated with builds 77 to 78 (hook trigger for case 2 only, image served unthrottled) to capture the confirmation line.
+
+| Case | Observed | Result |
+|------|----------|--------|
+| 1: radio off mid-download | 10:53:24 `HOOK: radio off`, the download broke (`client gone at 372736`), `check -> download_incomplete (build 76)`, `WiFi lost - will reconnect`, then the reconnect loop retried (`reconnecting`, `retry 2/3`, `retry 3/3`) for the whole 120 s. No panic, no watchdog reset, blacklist unchanged `[31,41,53,61]`. Radio allowed back 10:55:24, associated at 10:55:32, ADS-B resumed. A check at 11:28:47 was `fetch_failed` (the known TLS memory error), the 2-minute retry fetched the image and `installed (build 76)` at 11:31:16 | **pass** |
+| 2: radio off right after an install (run 1, builds 75 to 76) | 76 booted `awaiting confirmation` 11:31:18, `HOOK: radio off` 11:31:28 (the reconnect loop's `WiFi.begin()` logged `Could not set mode! 12289` / `STA enable failed!` while the hook held the radio off), retries for 120 s, radio back 11:33:28, associated 11:33:36, ADS-B resumed. No panic, no watchdog reset. The serial capture dropped at 11:33:49, so the confirm line was lost; a USB reset at 11:41:43 booted 76 with no `awaiting confirmation`, `pending:0`, blacklist unchanged | pass (confirmation inferred) |
+| 2: radio off right after an install (run 2, builds 77 to 78, hook trigger for this case only, capture running throughout) | Installed 13:54:08, 78 booted `awaiting confirmation` 13:54:09, `HOOK: radio off` 13:54:19 (`begin(): connect failed!` at 13:55:55), radio back 13:56:19, associated 13:56:28. Check 13:59:08 ran on the reconnected network and returned `pending_verify` (correct for an unconfirmed build), and `ota: new build confirmed` followed in the same second (299 s after boot). Feeds healthy at 14:09. No panic, no watchdog reset | **pass** |
+
+- A fetching check after the case 2 outage was not waited for (the next one is 30 minutes out); case 1 shows a check completing after an outage, the 11:31:16 install.
+- The network was flaky for the first ten minutes of the 77 to 78 run before the hook ever fired (`start_ssl_client: -1`, `DNS Failed for opendata.adsb.fi`, a 90 s unthrottled download); it recovered on its own.
+- The retry after a failed download is the 30-minute one, not the 2-minute one: after case 1's `download_incomplete` there was no check for 33 minutes.
+- Not covered: a real AP vanishing (no deauthentication, a scan finding nothing). The hook exercises the net task, the reconnect loop and the armed loop watchdog together, but the reconnect loop's `WiFi.begin()` fails with `STA enable failed` instead of a scan that finds no network.
+- The USB-CDC serial port buffers while the capture is not reading; a dropped capture shows up as one burst of lines stamped with the same second.
+
 ## Still open
 
-- Case C across several reboots; Wi-Fi radio actually off (AP powered down) during a check and after an install.
+- None for the OTA acceptance list. A run with a real access point switched off (phone hotspot, or a single-AP network) would also cover the missing deauthentication path.
