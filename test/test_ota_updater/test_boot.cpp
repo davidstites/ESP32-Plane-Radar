@@ -108,15 +108,15 @@ TEST(Boot, ACrashIsBlacklistedBecauseItLeavesNoUnconfirmedRecord) {
   EXPECT_TRUE(OtaState(r.store).isBlacklisted(9));
 }
 
-TEST(Boot, APowerCutBeforeConfirmationIsRetriedNotBlacklisted) {
+TEST(Boot, ANonFaultResetBeforeConfirmationIsRetriedNotBlacklisted) {
   Rig r;
   r.store.uints["pending"] = 9;
   r.store.uints["activated"] = 9;
   r.slots.invalidSlot = true;
-  r.slots.powerLoss = true;
+  r.slots.fault = false;
   Updater u = r.make();
   const BootInfo info = u.onBoot();
-  EXPECT_TRUE(info.powerLossRetry);
+  EXPECT_TRUE(info.retryAfterReset);
   EXPECT_FALSE(info.rolledBack);
   OtaState s(r.store);
   EXPECT_FALSE(s.isBlacklisted(9));
@@ -124,13 +124,13 @@ TEST(Boot, APowerCutBeforeConfirmationIsRetriedNotBlacklisted) {
   EXPECT_EQ(s.floor(), 0u);
 }
 
-TEST(Boot, ACrashIsNotReportedAsAPowerLossRetry) {
+TEST(Boot, AFaultIsNotReportedAsARetryAfterReset) {
   Rig r;
   r.store.uints["pending"] = 9;
   r.store.uints["activated"] = 9;
   r.slots.invalidSlot = true;
   Updater u = r.make();
-  EXPECT_FALSE(u.onBoot().powerLossRetry);
+  EXPECT_FALSE(u.onBoot().retryAfterReset);
 }
 
 TEST(Boot, PendingForOtherBuildWithoutInvalidSlotIsStaleAndCleared) {
