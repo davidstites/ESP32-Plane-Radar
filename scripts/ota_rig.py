@@ -99,8 +99,8 @@ def cmd_build(args, upload=False):
     wt = w / "wt"
     if not wt.exists():
         run(["git", "-C", ROOT, "worktree", "add", "--detach", wt, "HEAD"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    run(["git", "-C", wt, "reset", "-q", "--hard"])  # drop the last build's patches, or the checkout below refuses
     run(["git", "-C", wt, "checkout", "-q", "--detach", subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()])
-    run(["git", "-C", wt, "checkout", "-q", "--", "."])
     diff = subprocess.run(["git", "-C", ROOT, "diff", "HEAD", "--", "."], capture_output=True, check=True).stdout
     if diff:
         run(["git", "-C", wt, "apply"], input=diff)
