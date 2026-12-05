@@ -473,9 +473,6 @@ void rebuildCache(lgfx::LGFXBase& gfx, const radar_geo::ViewKey& view) {
 }  // namespace
 
 void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
-  if (!radar::showRunways()) {
-    return;
-  }
   displayFontEnsureLoaded(gfx);
 
   // The label font must be active before the cache rebuild, which measures label text.
@@ -488,10 +485,14 @@ void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
     rebuildCache(gfx, view);
   }
 
-  for (size_t i = 0; i < s_cached_runway_count; ++i) {
-    const CachedRunway& rw = s_cached_runways[i];
-    gfx.drawWideLine(rw.x0, rw.y0, rw.x1, rw.y1, radar::kRunwayLineHalfWidth,
-                     radar::kColorRunway);
+  // The setting hides only the runway lines. The cache is still built and the labels still
+  // drawn, because the METAR fetch asks about the airports in that cache.
+  if (radar::showRunways()) {
+    for (size_t i = 0; i < s_cached_runway_count; ++i) {
+      const CachedRunway& rw = s_cached_runways[i];
+      gfx.drawWideLine(rw.x0, rw.y0, rw.x1, rw.y1, radar::kRunwayLineHalfWidth,
+                       radar::kColorRunway);
+    }
   }
 
   if (s_cached_label_count == 0) {
