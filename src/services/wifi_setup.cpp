@@ -569,6 +569,13 @@ bool openConfigPortal() {
     if (s_wm.process()) {
       return true;
     }
+    // After a wrong password the library keeps a stale "connect failed" status, so it reports
+    // the next, correct attempt as failed at once even though the link comes up a moment
+    // later. The link is what matters: close the portal and carry on.
+    if (wifiLinkUp()) {
+      s_wm.stopConfigPortal();
+      return true;
+    }
     delay(10);
   }
   return wifiLinkUp();
