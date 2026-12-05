@@ -598,16 +598,6 @@ void drawGridRing(int cx, int cy, int r, uint16_t color) {
   }
 }
 
-void drawRings(int cx, int cy, int outer_radius, bool precip_shown) {
-  // Over the weather layer keep only the labeled ring and the outer ring: the inner two
-  // would cut across the precipitation and add clutter.
-  const int first_ring = precip_shown ? radar::kRingCount - 1 : 1;
-  for (int i = first_ring; i <= radar::kRingCount; ++i) {
-    const int r = (outer_radius * i) / radar::kRingCount;
-    drawGridRing(cx, cy, r, radar::kColorGrid);
-  }
-}
-
 void drawCrosshairs(int cx, int cy, int radius, uint16_t color) {
   s_draw->drawWideLine(cx, cy - radius, cx, cy + radius,
                        radar::kGridStrokeHalfWidth, color);
@@ -637,7 +627,7 @@ int scaleLabelAnchorX(int cx, int outer_radius) {
 
 void drawScaleLabel(int cx, int cy, int outer_radius) {
   char scale_label[12];
-  radar::formatCurrentRing3Label(scale_label, sizeof(scale_label));
+  radar::formatCurrentRangeLabel(scale_label, sizeof(scale_label));
   drawScaleLabelWithBackground(scale_label,
                                scaleLabelAnchorX(cx, outer_radius), cy);
 }
@@ -652,8 +642,8 @@ void drawStaticGrid(Gfx& gfx) {
   const int grid_r = radar::kGridOuterRadius;
 
   gfx.fillScreen(radar::kColorBackground);
-  const bool precip_shown = precip::draw(gfx);
-  drawRings(cx, cy, grid_r, precip_shown);
+  precip::draw(gfx);
+  drawGridRing(cx, cy, grid_r, radar::kColorGrid);
   drawCrosshairs(cx, cy, grid_r, radar::kColorGrid);
   initPalette();
   runway::drawLargeAirportRunways(gfx);

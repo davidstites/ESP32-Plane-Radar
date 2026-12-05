@@ -73,7 +73,7 @@ float nextRingKm(float current_km, const float* presets_km, size_t count);
 struct ViewKey {
   double center_lat;
   double center_lon;
-  float ring3_km;
+  float outer_km;
 };
 
 bool sameView(const ViewKey& a, const ViewKey& b);

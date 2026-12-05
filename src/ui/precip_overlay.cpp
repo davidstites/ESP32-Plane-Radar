@@ -55,22 +55,21 @@ void drawGrid(lgfx::LGFXBase& gfx, const nexrad::Grid& grid) {
 
 }  // namespace
 
-bool draw(lgfx::LGFXBase& gfx) {
+void draw(lgfx::LGFXBase& gfx) {
   if (!radar::showPrecip()) {
-    return false;
+    return;
   }
   radar_geo::ViewKey fetched_for = {};
   const nexrad::Grid* grid = services::precip::lock(&fetched_for);
   // A grid fetched for another center or range would be misplaced: show nothing until the
   // refetch for the new view arrives.
   const radar_geo::ViewKey now = {services::location::lat(), services::location::lon(),
-                                  radar::rangeCurrent().ring3_km};
+                                  radar::rangeCurrent().outer_km};
   const bool matches = grid != nullptr && radar_geo::sameView(fetched_for, now);
   if (matches) {
     drawGrid(gfx, *grid);
   }
   services::precip::unlock();
-  return matches;
 }
 
 }  // namespace ui::precip
