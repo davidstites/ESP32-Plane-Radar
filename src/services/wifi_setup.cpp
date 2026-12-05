@@ -385,19 +385,24 @@ void handleResetWifiRoute() {
 }
 
 /**
- * WiFiManager's browser firmware upload (/update and /u) writes any image to flash with no
- * signature check. Updates go through the signed OTA manifest now, so both answer 404. Ours
- * has no upload function, so the server also discards the file the library would have flashed.
+ * WiFiManager routes we do not use, answered with 404 (ours registers first and the server
+ * takes the first match):
+ * - /update and /u, the browser firmware upload, write any image to flash with no signature
+ *   check; updates go through the signed OTA manifest. Ours has no upload function, so the
+ *   server also discards the file the library would have flashed.
+ * - /restart, /erase, /exit and /close are unauthenticated GETs that reboot, wipe the Wi-Fi
+ *   config, or leave the portal. The reset button on /info replaces /erase.
  */
-void handleUploadGone() { s_wm.server->send(404, "text/plain", "not found"); }
+void handleRouteGone() { s_wm.server->send(404, "text/plain", "not found"); }
 
 void registerPortalRoutes() {
   s_wm.server->on("/location", HTTP_GET, handleLocationRoute);
   s_wm.server->on("/api/crash-log", HTTP_GET, handleCrashLogRoute);
   s_wm.server->on("/info", HTTP_GET, handleInfoRoute);
   s_wm.server->on("/reset-wifi", HTTP_POST, handleResetWifiRoute);
-  s_wm.server->on("/update", handleUploadGone);
-  s_wm.server->on("/u", handleUploadGone);
+  for (const char* uri : {"/update", "/u", "/restart", "/erase", "/exit", "/close"}) {
+    s_wm.server->on(uri, handleRouteGone);
+  }
 }
 
 void ensureWifiManager() {
@@ -407,6 +412,9 @@ void ensureWifiManager() {
   // Units, range, overlays and coordinates live on their own "Setup" page; the Wi-Fi page
   // shows only network entry.
   s_wm.setParamsPage(true);
+  // No Exit button: its /exit route is closed (see handleRouteGone).
+  static const char* kPortalMenu[] = {"wifi", "param", "info"};
+  s_wm.setMenu(kPortalMenu, 3);
   s_wm.setWebServerCallback(registerPortalRoutes);
   s_wm.setCustomHeadElement(services::portal::kPortalHeadHtml);
   s_wm.setConfigPortalTimeout(config::kWifiPortalTimeoutSec);
