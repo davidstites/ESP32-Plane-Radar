@@ -348,9 +348,26 @@ void handleInfoRoute() {
   page += services::portal::kPortalHeadHtml;
   page += "<body><div class=\"wrap\"><h2>Plane Radar</h2>";
   page += sections;
+  page +=
+      "<form method=\"post\" action=\"/reset-wifi\" onsubmit=\"return confirm('Reset Wi-Fi, "
+      "location and units? The radar restarts into setup.')\">"
+      "<button class=\"D\">Reset Wi-Fi, location and units</button></form>";
   page += "</div></body>";
   s_wm.server->sendHeader("Cache-Control", "no-store");
   s_wm.server->send(200, "text/html", page);
+}
+
+/**
+ * POST /reset-wifi from the /info page's button: the same reset as the 3 s button hold (Wi-Fi,
+ * location and units), then reboot into setup. POST only, so a link or image on another page
+ * cannot trigger it the way WiFiManager's GET /erase can.
+ */
+void handleResetWifiRoute() {
+  s_wm.server->sendHeader("Cache-Control", "no-store");
+  s_wm.server->send(200, "text/html",
+                    "<!doctype html><meta charset=\"utf-8\"><title>Plane Radar</title>"
+                    "<body><h2>Resetting. The radar restarts into setup.</h2></body>");
+  wifiResetCredentialsAndReboot();
 }
 
 /**
@@ -364,6 +381,7 @@ void registerPortalRoutes() {
   s_wm.server->on("/location", HTTP_GET, handleLocationRoute);
   s_wm.server->on("/api/crash-log", HTTP_GET, handleCrashLogRoute);
   s_wm.server->on("/info", HTTP_GET, handleInfoRoute);
+  s_wm.server->on("/reset-wifi", HTTP_POST, handleResetWifiRoute);
   s_wm.server->on("/update", handleUploadGone);
   s_wm.server->on("/u", handleUploadGone);
 }
