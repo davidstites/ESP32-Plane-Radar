@@ -8,6 +8,7 @@
 
 #include <Preferences.h>
 #include <esp_system.h>
+#include <esp_timer.h>
 #include <esp_wifi.h>
 
 #ifdef WM_MDNS
@@ -16,11 +17,13 @@
 
 #include "config.h"
 #include "hardware/boot_button.h"
+#include "info_page/info_page.h"
 #include "services/crash_log.h"
 #include "services/ota_service.h"
 #include "services/portal_style.h"
 #include "services/radar_location.h"
 #include "services/setup_session.h"
+#include "setup_link/setup_link.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
 
@@ -296,9 +299,105 @@ void handleCrashLogRoute() {
   s_wm.server->send(200, "application/json", json);
 }
 
+/**
+ * GET /info. Replaces WiFiManager's page of the same name (our route is registered first and
+ * the web server takes the first match): it adds our build number and leaves out chip, flash
+ * and library-version details.
+ */
+// One-time token the /info page embeds in its reset form. A page on another site can POST to
+// the device without a preflight but cannot read /info, so it cannot know the token.
+char s_reset_token[setup_link::kTokenLen + 1] = "";
+
+void handleInfoRoute() {
+  const String ip = WiFi.localIP().toString();
+  const String gateway = WiFi.gatewayIP().toString();
+  const String subnet = WiFi.subnetMask().toString();
+  const String dns = WiFi.dnsIP().toString();
+  const String mac = WiFi.macAddress();
+  const String bssid = WiFi.BSSIDstr();
+  const String ssid = WiFi.SSID();
+  const String apIp = WiFi.softAPIP().toString();
+  const String apMac = WiFi.softAPmacAddress();
+
+  info_page::Info info{};
+  info.build = config::kFirmwareBuild;
+  info.slot = services::ota::runningSlotLabel();
+  info.resetReason = services::crash_log::lastResetReason();
+  info.uptimeSec = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
+  info.heapFree = ESP.getFreeHeap();
+  info.heapLowest = ESP.getMinFreeHeap();
+  info.connected = wifiLinkUp();
+  info.ssid = ssid.isEmpty() ? nullptr : ssid.c_str();
+  info.rssi = WiFi.RSSI();
+  info.ip = ip.c_str();
+  info.gateway = gateway.c_str();
+  info.subnet = subnet.c_str();
+  info.dns = dns.c_str();
+  info.hostname = WiFi.getHostname();
+  info.mac = mac.c_str();
+  info.bssid = bssid.c_str();
+  info.apActive = (WiFi.getMode() & WIFI_MODE_AP) != 0;
+  info.apIp = apIp.c_str();
+  info.apMac = apMac.c_str();
+  info.apHostname = WiFi.softAPgetHostname();
+
+  char sections[1536];
+  if (info_page::formatInfoSections(info, sections, sizeof(sections)) == 0) {
+    s_wm.server->send(500, "text/plain", "page too large");
+    return;
+  }
+  String page =
+      "<!doctype html><meta charset=\"utf-8\">"
+      "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+      "<title>Plane Radar</title>";
+  page += services::portal::kPortalHeadHtml;
+  page += "<body><div class=\"wrap\"><h2>Plane Radar</h2>";
+  page += sections;
+  setup_link::makeToken(esp_random(), s_reset_token);
+  page +=
+      "<form method=\"post\" action=\"/reset-wifi\" onsubmit=\"return confirm('Reset Wi-Fi, "
+      "location and units? The radar restarts into setup.')\">"
+      "<input type=\"hidden\" name=\"token\" value=\"";
+  page += s_reset_token;
+  page += "\"><button class=\"D\">Reset Wi-Fi, location and units</button></form>";
+  page += "</div></body>";
+  s_wm.server->sendHeader("Cache-Control", "no-store");
+  s_wm.server->send(200, "text/html", page);
+}
+
+/**
+ * POST /reset-wifi from the /info page's button: the same reset as the 3 s button hold (Wi-Fi,
+ * location and units), then reboot into setup. It needs the token the last /info page carried;
+ * the token is spent by any attempt, so a wrong guess costs a reload.
+ */
+void handleResetWifiRoute() {
+  const bool allowed = setup_link::tokenMatches(s_reset_token, s_wm.server->arg("token").c_str());
+  s_reset_token[0] = '\0';
+  if (!allowed) {
+    s_wm.server->send(403, "text/plain", "Reload /info and try again");
+    return;
+  }
+  s_wm.server->sendHeader("Cache-Control", "no-store");
+  s_wm.server->send(200, "text/html",
+                    "<!doctype html><meta charset=\"utf-8\"><title>Plane Radar</title>"
+                    "<body><h2>Resetting. The radar restarts into setup.</h2></body>");
+  wifiResetCredentialsAndReboot();
+}
+
+/**
+ * WiFiManager's browser firmware upload (/update and /u) writes any image to flash with no
+ * signature check. Updates go through the signed OTA manifest now, so both answer 404. Ours
+ * has no upload function, so the server also discards the file the library would have flashed.
+ */
+void handleUploadGone() { s_wm.server->send(404, "text/plain", "not found"); }
+
 void registerPortalRoutes() {
   s_wm.server->on("/location", HTTP_GET, handleLocationRoute);
   s_wm.server->on("/api/crash-log", HTTP_GET, handleCrashLogRoute);
+  s_wm.server->on("/info", HTTP_GET, handleInfoRoute);
+  s_wm.server->on("/reset-wifi", HTTP_POST, handleResetWifiRoute);
+  s_wm.server->on("/update", handleUploadGone);
+  s_wm.server->on("/u", handleUploadGone);
 }
 
 void ensureWifiManager() {

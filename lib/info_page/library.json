@@ -1,0 +1,7 @@
+{
+  "name": "info_page",
+  "version": "1.0.0",
+  "description": "Arduino-free HTML for the device /info page (build number, slot, uptime, heap, network)",
+  "platforms": "*",
+  "frameworks": "*"
+}
