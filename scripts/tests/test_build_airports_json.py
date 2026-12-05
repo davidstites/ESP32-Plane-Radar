@@ -37,10 +37,17 @@ class AirportRowsTest(unittest.TestCase):
         for kind in ("heliport", "closed", "seaplane_base", "balloonport"):
             self.assertEqual(bai.airport_rows([row(type=kind)]), [], kind)
 
-    def test_drops_non_icao_without_iata(self):
-        self.assertEqual(
-            bai.airport_rows([row(ident="CA23", type="small_airport", iata_code="")]), []
-        )
+    def test_keeps_four_character_ident_with_digits_without_iata(self):
+        rows = bai.airport_rows([row(ident="KE16", type="small_airport", iata_code="")])
+        self.assertEqual([r[0] for r in rows], ["KE16"])
+
+    def test_drops_other_idents_without_iata(self):
+        for ident in ("E16", "00CA1", "K-16", ""):
+            self.assertEqual(
+                bai.airport_rows([row(ident=ident, type="small_airport", iata_code="")]),
+                [],
+                ident,
+            )
 
     def test_drops_rows_without_coordinates(self):
         self.assertEqual(bai.airport_rows([row(latitude_deg="")]), [])

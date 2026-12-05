@@ -3,8 +3,9 @@
 
 Each entry is [ident, iata, name, lat, lon, rank] where rank is 0 for large, 1 for medium
 and 2 for small airports (the page lists bigger airports first). Large, medium and small airports are kept when
-they have an IATA code or an ICAO-style (four letters) ident; local strips with codes like
-"CA23" are left out to keep the file small.
+they have an IATA code or a four-character ident of letters and digits (ICAO codes such as "EGLL"
+and US fields such as "KE16"); strips with longer or shorter local codes are left out to keep the
+file small.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ def airport_rows(rows: list[dict[str, str]]) -> list[list]:
             continue
         ident = (a.get("ident") or "").strip()
         iata = (a.get("iata_code") or "").strip()
-        if not iata and not (len(ident) == 4 and ident.isalpha()):
+        if not iata and not (len(ident) == 4 and ident.isalnum()):
             continue
         lat = coord(a.get("latitude_deg"))
         lon = coord(a.get("longitude_deg"))
