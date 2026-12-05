@@ -50,10 +50,12 @@ void checkpoint(const char* label) {
   crash_breadcrumb::set(s_crumb, label, millis());
 }
 
+const char* lastResetReason() { return resetReasonName(esp_reset_reason()); }
+
 size_t reportJson(char* out, size_t cap) {
   captureOnce();
   crash_breadcrumb::Report r{};
-  r.resetReason = resetReasonName(esp_reset_reason());
+  r.resetReason = lastResetReason();
   r.checkpoint = s_previous_label;
   r.checkpointUptimeMs = s_previous_ms;
   r.runningBuild = config::kFirmwareBuild;

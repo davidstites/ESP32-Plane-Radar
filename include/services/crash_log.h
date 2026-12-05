@@ -10,6 +10,9 @@ namespace services::crash_log {
  */
 void checkpoint(const char* label);
 
+/** Why the chip last reset ("power_on", "panic", "task_watchdog", ...). */
+const char* lastResetReason();
+
 /** The previous run's last checkpoint, reset reason and update state as JSON; 0 if `cap` is too small. */
 size_t reportJson(char* out, size_t cap);
 

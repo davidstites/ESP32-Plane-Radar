@@ -35,6 +35,7 @@ The 3 s hold works any time the firmware is running, including during Wi‑Fi co
 
 1. Open **`http://plane-radar.local`** or **`http://<device-ip>`** (e.g. from your router or serial log at boot)
 2. **Configure WiFi** changes the network. **Setup** holds units, range and overlays; its **Set location with address search** link reopens the setup page for this device, and raw latitude/longitude are under **Advanced**. Save on each page
+   **`/info`** shows the firmware build number, running slot, last reset reason, uptime, free heap and the Wi‑Fi details. The library's browser firmware upload (`/update`) is disabled; updates come through the signed OTA manifest.
 
 The same portal runs on the setup AP and on the device’s LAN IP while connected to Wi‑Fi. mDNS hostname is `plane-radar` → **plane-radar.local** (`kPortalHostname` in `config.h`). Some clients resolve `.local` slowly; use the IP if needed.
 
