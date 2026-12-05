@@ -350,6 +350,7 @@ void handleInfoRoute() {
       "<!doctype html><meta charset=\"utf-8\">"
       "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
       "<title>Plane Radar</title>";
+  page += services::portal::kStandalonePageBaseHtml;
   page += services::portal::kPortalHeadHtml;
   page += "<body><div class=\"wrap\"><h2>Plane Radar</h2>";
   page += sections;
