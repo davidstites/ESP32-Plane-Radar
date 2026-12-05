@@ -63,6 +63,9 @@ CachedLabel s_cached_labels[kMaxAirportLabels];
 size_t s_cached_label_count = 0;
 radar_geo::ViewKey s_cached_view = {};
 bool s_cache_valid = false;
+// Whether the cached label spots were chosen to clear the runway lines; only true while the
+// lines are drawn. Toggling the setting rebuilds the cache.
+bool s_cached_avoids_runways = true;
 
 bool s_runway_label_ready = false;
 bool s_runway_label_use_vlw = false;
@@ -297,8 +300,14 @@ bool onScreen(const radar_geo::Rect& r) {
   return r.x >= 0 && r.y >= 0 && r.x + r.w <= radar::kSize && r.y + r.h <= radar::kSize;
 }
 
-/** True when any cached runway line passes through (or within a pixel of) the rectangle. */
+/**
+ * True when any cached runway line passes through (or within a pixel of) the rectangle.
+ * Always false while the lines are hidden, so labels ignore them.
+ */
 bool touchesRunway(const radar_geo::Rect& r) {
+  if (!s_cached_avoids_runways) {
+    return false;
+  }
   const int margin = static_cast<int>(radar::kRunwayLineHalfWidth) + 1;
   const radar_geo::Rect wide = {r.x - margin, r.y - margin, r.w + margin * 2, r.h + margin * 2};
   for (size_t i = 0; i < s_cached_runway_count; ++i) {
@@ -427,6 +436,7 @@ void resolveLabelOverlaps(lgfx::LGFXBase& gfx) {
 void rebuildCache(lgfx::LGFXBase& gfx, const radar_geo::ViewKey& view) {
   xSemaphoreTake(s_cache_lock, portMAX_DELAY);
   const float radius_km = radar::fetchRadiusKm();
+  s_cached_avoids_runways = radar::showRunways();
 
   s_cached_runway_count = 0;
   s_cached_label_count = 0;
@@ -481,7 +491,8 @@ void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
   measureCapCenter(gfx);
 
   const radar_geo::ViewKey view = currentView();
-  if (!s_cache_valid || !radar_geo::sameView(view, s_cached_view)) {
+  if (!s_cache_valid || !radar_geo::sameView(view, s_cached_view) ||
+      s_cached_avoids_runways != radar::showRunways()) {
     rebuildCache(gfx, view);
   }
 
