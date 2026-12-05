@@ -23,6 +23,7 @@
 #include "services/portal_style.h"
 #include "services/radar_location.h"
 #include "services/setup_session.h"
+#include "setup_link/setup_link.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
 
@@ -303,6 +304,10 @@ void handleCrashLogRoute() {
  * the web server takes the first match): it adds our build number and leaves out chip, flash
  * and library-version details.
  */
+// One-time token the /info page embeds in its reset form. A page on another site can POST to
+// the device without a preflight but cannot read /info, so it cannot know the token.
+char s_reset_token[setup_link::kTokenLen + 1] = "";
+
 void handleInfoRoute() {
   const String ip = WiFi.localIP().toString();
   const String gateway = WiFi.gatewayIP().toString();
@@ -348,10 +353,13 @@ void handleInfoRoute() {
   page += services::portal::kPortalHeadHtml;
   page += "<body><div class=\"wrap\"><h2>Plane Radar</h2>";
   page += sections;
+  setup_link::makeToken(esp_random(), s_reset_token);
   page +=
       "<form method=\"post\" action=\"/reset-wifi\" onsubmit=\"return confirm('Reset Wi-Fi, "
       "location and units? The radar restarts into setup.')\">"
-      "<button class=\"D\">Reset Wi-Fi, location and units</button></form>";
+      "<input type=\"hidden\" name=\"token\" value=\"";
+  page += s_reset_token;
+  page += "\"><button class=\"D\">Reset Wi-Fi, location and units</button></form>";
   page += "</div></body>";
   s_wm.server->sendHeader("Cache-Control", "no-store");
   s_wm.server->send(200, "text/html", page);
@@ -359,10 +367,16 @@ void handleInfoRoute() {
 
 /**
  * POST /reset-wifi from the /info page's button: the same reset as the 3 s button hold (Wi-Fi,
- * location and units), then reboot into setup. POST only, so a link or image on another page
- * cannot trigger it the way WiFiManager's GET /erase can.
+ * location and units), then reboot into setup. It needs the token the last /info page carried;
+ * the token is spent by any attempt, so a wrong guess costs a reload.
  */
 void handleResetWifiRoute() {
+  const bool allowed = setup_link::tokenMatches(s_reset_token, s_wm.server->arg("token").c_str());
+  s_reset_token[0] = '\0';
+  if (!allowed) {
+    s_wm.server->send(403, "text/plain", "Reload /info and try again");
+    return;
+  }
   s_wm.server->sendHeader("Cache-Control", "no-store");
   s_wm.server->send(200, "text/html",
                     "<!doctype html><meta charset=\"utf-8\"><title>Plane Radar</title>"
