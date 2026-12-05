@@ -288,7 +288,7 @@ void cacheAirportLabel(const data::large_airports::Airport& ap) {
 }
 
 radar_geo::ViewKey currentView() {
-  return {services::location::lat(), services::location::lon(), radar::rangeCurrent().ring3_km};
+  return {services::location::lat(), services::location::lon(), radar::rangeCurrent().outer_km};
 }
 
 radar_geo::Rect labelRect(int text_w, int h, int x, int y) {

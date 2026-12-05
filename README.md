@@ -46,8 +46,8 @@ The same portal runs on the setup AP and on the device’s LAN IP while connecte
 | Field | Purpose |
 |-------|---------|
 | **Latitude / Longitude** (under *Advanced*) | Radar center and ADS-B query position. Normally set by the hosted setup page; the fields are prefilled with the saved location and are only saved when you change them |
-| **Distance units** | **Statute miles (sm)**, the default, or **nautical miles (nm)**. Sets the ring label (e.g. `10sm` or `10nm`) and the units of the range field |
-| **Radar range** | The number on ring 3, from 1 to 25 in the chosen unit. Switching units re-clamps it, since 25 nm is farther than 25 sm |
+| **Distance units** | **Statute miles (sm)**, the default, or **nautical miles (nm)**. Sets the range label (e.g. `10sm` or `10nm`) and the units of the range field |
+| **Radar range** | The distance to the outer ring, from 1 to 25 in the chosen unit. Switching units re-clamps it, since 25 nm is farther than 25 sm |
 | **Show airport runways** | Major-airport runway lines on the radar (off to hide the lines; airport labels and METAR dots stay) |
 
 **Location hand-off** (`GET /location?lat=…&lon=…&token=…`): the hosted page navigates your browser to the device with the setup code from the QR screen. A wrong or missing code returns 403, bad coordinates 400, and nothing is saved. The code is random per boot and stops a stray or mistyped request from changing your radar's center. It is not a security boundary: the portal has no login, and WiFiManager's own `/paramsave` and `/wifisave` pages accept requests from any page on your network without a code.
@@ -69,22 +69,22 @@ After a reset, the device reboots and shows the setup screen immediately (no “
 
 ### Grid
 
-- Dark blue background, subdued green rings and crosshairs
-- White **N / S / E / W** at the bezel; range label on the **east** spoke (ring 3 = ¾ of outer radius)
+- Dark blue background, one subdued green outer ring and crosshairs
+- White **N / S / E / W** at the bezel; range label on the **east** spoke, beside the outer ring (the label is the distance to that ring)
 - White center dot
 
 Layout and colors: `include/ui/radar_theme.h`.
 
 ### Range presets
 
-The button steps through round numbers in the chosen unit, so `sm` and `nm` each get their own set of distances:
+The button steps through round numbers in the chosen unit. The number is the distance to the outer ring, which is also the edge of the aircraft scale:
 
-| Ring 3 label | Outer radius (sm) | Outer radius (nm) |
-|--------------|-------------------|-------------------|
-| 5 | ~10.7 km | ~12.3 km |
-| 10 (default) | ~21.5 km | ~24.7 km |
-| 15 | ~32.2 km | ~37.0 km |
-| 25 | ~53.6 km | ~61.7 km |
+| Range | Distance to the outer ring (sm) | Distance to the outer ring (nm) |
+|-------|---------------------------------|---------------------------------|
+| 5 | ~8.0 km | ~9.3 km |
+| 10 (default) | ~16.1 km | ~18.5 km |
+| 15 | ~24.1 km | ~27.8 km |
+| 25 | ~40.2 km | ~46.3 km |
 
 Range and unit choice persist across reboot (`planeradar` NVS namespace).
 
@@ -100,7 +100,6 @@ Range and unit choice persist across reboot (`planeradar` NVS namespace).
 
 - A faint NEXRAD base-reflectivity layer behind the grid: green for light, yellow for moderate, red for heavy. It is the Iowa Mesonet radar mosaic, so it covers the US only; elsewhere the layer stays empty
 - Refreshed every 15 minutes and shortly after the range or location changes; until the image for the new view arrives, nothing is drawn rather than a misplaced layer
-- While it shows, only the labeled ring and the outer ring are drawn; the inner rings return when it is off
 - Toggle **Show NEXRAD precipitation (US only)** in the Wi‑Fi setup portal (on by default)
 - The image is a 120×120 palette PNG (about 0.1-6 KB) fetched over plain HTTP: the radar host's TLS certificate chain does not fit in the ESP32-C3's heap. It is public imagery, decoded by a bounded in-firmware PNG decoder (`lib/nexrad_decode`)
 

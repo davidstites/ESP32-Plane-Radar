@@ -72,7 +72,7 @@ float nextRingKm(float current_km, const float* presets_km, size_t count) {
 
 bool sameView(const ViewKey& a, const ViewKey& b) {
   return a.center_lat == b.center_lat && a.center_lon == b.center_lon &&
-         a.ring3_km == b.ring3_km;
+         a.outer_km == b.outer_km;
 }
 
 OffsetKm offsetKm(double center_lat, double center_lon, float lat, float lon) {

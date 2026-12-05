@@ -60,9 +60,8 @@ void showRadarIfConnected() {
 void onRangeTap() {
   ui::radar::rangeNext();
   char range_label[12];
-  ui::radar::formatCurrentRing3Label(range_label, sizeof(range_label));
-  Serial.printf("Range: %s (outer ~%.0f km)\n", range_label,
-                ui::radar::rangeCurrent().outer_km);
+  ui::radar::formatCurrentRangeLabel(range_label, sizeof(range_label));
+  Serial.printf("Range: %s (~%.0f km)\n", range_label, ui::radar::rangeCurrent().outer_km);
 
   if (g_radar_visible && WiFi.status() == WL_CONNECTED && !services::ota::checkRunning()) {
     ui::radarDisplayDraw();

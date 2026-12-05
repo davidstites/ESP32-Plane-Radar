@@ -24,7 +24,7 @@ namespace services::net {
 namespace {
 
 radar_geo::ViewKey currentView() {
-  return {location::lat(), location::lon(), ui::radar::rangeCurrent().ring3_km};
+  return {location::lat(), location::lon(), ui::radar::rangeCurrent().outer_km};
 }
 
 /** METAR flight categories for the airports labeled on screen, retried on failure. */

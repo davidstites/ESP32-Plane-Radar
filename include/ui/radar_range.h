@@ -8,21 +8,16 @@
 namespace ui::radar {
 
 /**
- * Range presets, as the number on ring 3 (¾ of outer radius) in the chosen unit (sm or nm):
+ * Range presets, as the distance to the outer ring in the chosen unit (sm or nm):
  *   5  — pattern / very local (airfield vicinity)
  *  10  — default; neighborhood spotting
  *  15  — wider local area
  *  25  — metro / regional picture
- *
- * Outer radius (for aircraft math) is ring-3 distance ÷ 0.75.
  */
 struct RangePreset {
-  /** Distance shown on ring 3 (¾ of outer radius), always stored in km. */
-  float ring3_km;
+  /** Distance to the outer ring (the only ring drawn) and the aircraft scale, in km. */
   float outer_km;
 };
-
-constexpr float kRing3ToOuterKm = 4.0f / 3.0f;
 
 constexpr float kRangePresetUnits[] = {5.0f, 10.0f, 15.0f, 25.0f};
 
@@ -57,7 +52,7 @@ void saveRangeFromPortal(const char* text);
 void formatRangeForPortal(char* buf, size_t len);
 void saveRunwaysFromPortal(const char* checkbox_value);
 void savePrecipFromPortal(const char* checkbox_value);
-void formatCurrentRing3Label(char* buf, size_t len);
+void formatCurrentRangeLabel(char* buf, size_t len);
 /** Reset distance units to statute miles (e.g. with WiFi credential wipe). */
 void unitsReset();
 

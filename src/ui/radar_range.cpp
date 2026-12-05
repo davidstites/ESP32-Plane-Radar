@@ -15,24 +15,24 @@ namespace {
 
 constexpr char kPrefsNamespace[] = "planeradar";
 constexpr char kPrefsRangeKey[] = "rangeIdx";  // legacy: preset index
-constexpr char kPrefsRingKmKey[] = "ring3Km";
+constexpr char kPrefsRangeKmKey[] = "outerKm";  // not "ring3Km": that was a different distance
 constexpr char kPrefsUnitKey[] = "distUnit";
 constexpr char kPrefsRunwaysKey[] = "showRwys";
 constexpr char kPrefsPrecipKey[] = "showPrecip";
-constexpr uint8_t kDefaultRangeIndex = 1;  // 10-unit ring
+constexpr uint8_t kDefaultRangeIndex = 1;  // 10-unit range
 constexpr radar_geo::DistanceUnit kDefaultUnit = radar_geo::DistanceUnit::kStatuteMiles;
 
 Preferences s_prefs;
-float s_ring3_km = kRangePresetUnits[kDefaultRangeIndex] * radar_geo::kmPerUnit(kDefaultUnit);
+float s_outer_km = kRangePresetUnits[kDefaultRangeIndex] * radar_geo::kmPerUnit(kDefaultUnit);
 radar_geo::DistanceUnit s_unit = kDefaultUnit;
 bool s_show_runways = true;
 bool s_show_precip = true;
 
-void saveRingKm() {
+void saveRangeKm() {
   if (!s_prefs.begin(kPrefsNamespace, false)) {
     return;
   }
-  s_prefs.putFloat(kPrefsRingKmKey, s_ring3_km);
+  s_prefs.putFloat(kPrefsRangeKmKey, s_outer_km);
   s_prefs.end();
 }
 
@@ -82,13 +82,13 @@ void rangeInit() {
   s_unit = saved_unit == static_cast<uint8_t>(radar_geo::DistanceUnit::kNauticalMiles)
                ? radar_geo::DistanceUnit::kNauticalMiles
                : radar_geo::DistanceUnit::kStatuteMiles;
-  const float saved_km = s_prefs.getFloat(kPrefsRingKmKey, 0.0f);
+  const float saved_km = s_prefs.getFloat(kPrefsRangeKmKey, 0.0f);
   // clampRingKm returns its input untouched when it is already within one to 25 units.
   if (radar_geo::clampRingKm(saved_km, s_unit) == saved_km) {
-    s_ring3_km = saved_km;
+    s_outer_km = saved_km;
   } else {
     const uint8_t saved = s_prefs.getUChar(kPrefsRangeKey, kDefaultRangeIndex);
-    s_ring3_km = kRangePresetUnits[(saved < kRangePresetCount) ? saved : kDefaultRangeIndex] *
+    s_outer_km = kRangePresetUnits[(saved < kRangePresetCount) ? saved : kDefaultRangeIndex] *
                  radar_geo::kmPerUnit(s_unit);
   }
   s_show_runways = s_prefs.getBool(kPrefsRunwaysKey, true);
@@ -101,11 +101,11 @@ void rangeNext() {
   for (size_t i = 0; i < kRangePresetCount; ++i) {
     presets_km[i] = kRangePresetUnits[i] * radar_geo::kmPerUnit(s_unit);
   }
-  s_ring3_km = radar_geo::nextRingKm(s_ring3_km, presets_km, kRangePresetCount);
-  saveRingKm();
+  s_outer_km = radar_geo::nextRingKm(s_outer_km, presets_km, kRangePresetCount);
+  saveRangeKm();
 }
 
-RangePreset rangeCurrent() { return {s_ring3_km, s_ring3_km * kRing3ToOuterKm}; }
+RangePreset rangeCurrent() { return {s_outer_km}; }
 
 float fetchRadiusKm() {
   const float outer_km = rangeCurrent().outer_km;
@@ -129,8 +129,8 @@ void saveUnitFromPortal(const char* unit_value) {
   s_unit = unit;
   saveUnit();
   // The same number of km can be over the new unit's limit (25 nm is more than 25 sm).
-  s_ring3_km = radar_geo::clampRingKm(s_ring3_km, s_unit);
-  saveRingKm();
+  s_outer_km = radar_geo::clampRingKm(s_outer_km, s_unit);
+  saveRangeKm();
   Serial.printf("Distance units: %s\n", radar_geo::unitSuffix(s_unit));
 }
 
@@ -140,15 +140,15 @@ void saveRangeFromPortal(const char* text) {
     Serial.println("Invalid range in portal — keeping previous range");
     return;
   }
-  s_ring3_km = km;
-  saveRingKm();
+  s_outer_km = km;
+  saveRangeKm();
   char label[12];
-  formatCurrentRing3Label(label, sizeof(label));
+  formatCurrentRangeLabel(label, sizeof(label));
   Serial.printf("Range: %s\n", label);
 }
 
 void formatRangeForPortal(char* buf, size_t len) {
-  radar_geo::formatRingValue(buf, len, s_ring3_km, s_unit);
+  radar_geo::formatRingValue(buf, len, s_outer_km, s_unit);
 }
 
 void saveRunwaysFromPortal(const char* checkbox_value) {
@@ -163,17 +163,17 @@ void savePrecipFromPortal(const char* checkbox_value) {
   Serial.printf("Precipitation overlay: %s\n", s_show_precip ? "on" : "off");
 }
 
-void formatCurrentRing3Label(char* buf, size_t len) {
-  radar_geo::formatRingLabel(buf, len, rangeCurrent().ring3_km, s_unit);
+void formatCurrentRangeLabel(char* buf, size_t len) {
+  radar_geo::formatRingLabel(buf, len, rangeCurrent().outer_km, s_unit);
 }
 
 void unitsReset() {
   s_unit = kDefaultUnit;
-  s_ring3_km = radar_geo::clampRingKm(s_ring3_km, s_unit);
+  s_outer_km = radar_geo::clampRingKm(s_outer_km, s_unit);
   s_show_runways = true;
   s_show_precip = true;
   if (s_prefs.begin(kPrefsNamespace, false)) {
-    s_prefs.putFloat(kPrefsRingKmKey, s_ring3_km);
+    s_prefs.putFloat(kPrefsRangeKmKey, s_outer_km);
     s_prefs.remove(kPrefsUnitKey);
     s_prefs.remove(kPrefsRunwaysKey);
     s_prefs.remove(kPrefsPrecipKey);
