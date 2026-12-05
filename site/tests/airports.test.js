@@ -16,6 +16,8 @@ const INDEX = [
   ['EGLC', 'LCY', 'London City Airport', 51.50528, 0.05528, 1],
   ['EGLL', 'LHR', 'London Heathrow Airport', 51.4706, -0.46194, 0],
   ['LFPG', 'CDG', 'Paris Charles de Gaulle Airport', 49.00969, 2.54792, 0],
+  ['KE16', '', 'San Martin Airport', 37.0817, -121.5961, 2],
+  ['KE1X', '', 'E16 Memorial Field', 36, -120, 2],
 ];
 
 const idents = (results) => results.map((r) => r.ident);
@@ -37,6 +39,22 @@ test('an ident prefix lists matches and outranks a name hit', () => {
   // KAAA only matches by name ("Aksf Field"), so it comes after both prefix matches.
   assert.deepEqual(idents(searchAirports(INDEX, 'KSF')), ['KSFO', 'KSFZ', 'KAAA']);
   assert.deepEqual(idents(searchAirports(INDEX, 'ksf')), ['KSFO', 'KSFZ', 'KAAA']);
+});
+
+test('an ident with digits is found by its ICAO-style ident', () => {
+  assert.deepEqual(idents(searchAirports(INDEX, 'KE16')), ['KE16']);
+  assert.equal(searchAirports(INDEX, 'ke16')[0].label, 'KE16 · San Martin Airport');
+});
+
+test('a 3-character FAA code finds the K-prefixed ident and outranks other matches', () => {
+  // KE1X only matches by name ("E16 Memorial Field"), so it comes after the FAA-code match.
+  assert.deepEqual(idents(searchAirports(INDEX, 'E16')), ['KE16', 'KE1X']);
+  assert.deepEqual(idents(searchAirports(INDEX, ' e16 ')), ['KE16', 'KE1X']);
+});
+
+test('the FAA-code match does not apply to other query lengths', () => {
+  assert.deepEqual(idents(searchAirports(INDEX, 'e16x')), []);
+  assert.deepEqual(idents(searchAirports(INDEX, 'e1')), ['KE1X']);
 });
 
 test('limit truncates the results', () => {

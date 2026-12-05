@@ -24,15 +24,17 @@ const bySize = (a, b) => a[RANK] - b[RANK];
 
 /**
  * Looks up airports in the airports.json rows ([ident, iata, name, lat, lon, rank]).
- * Ranking: exact ident, exact IATA, ident prefix, name word-start, name substring; within a
- * group larger airports (lower rank) come first.
+ * Ranking: exact ident, exact IATA, the 3-character FAA code of a K-prefixed ident ("E16" finds
+ * "KE16"), ident prefix, name word-start, name substring; within a group larger airports
+ * (lower rank) come first.
  */
 export function searchAirports(index, query, limit = 5) {
   const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
   if (q.length < 2) {
     return [];
   }
-  const buckets = [[], [], [], [], []];
+  const buckets = [[], [], [], [], [], []];
+  const faaIdent = q.length === 3 ? `k${q}` : null;
   for (const row of index) {
     const ident = row[IDENT].toLowerCase();
     const name = row[NAME].toLowerCase();
@@ -40,12 +42,14 @@ export function searchAirports(index, query, limit = 5) {
       buckets[0].push(row);
     } else if (row[IATA].toLowerCase() === q) {
       buckets[1].push(row);
-    } else if (ident.startsWith(q)) {
+    } else if (ident === faaIdent) {
       buckets[2].push(row);
-    } else if (startsAWord(name, q)) {
+    } else if (ident.startsWith(q)) {
       buckets[3].push(row);
-    } else if (name.includes(q)) {
+    } else if (startsAWord(name, q)) {
       buckets[4].push(row);
+    } else if (name.includes(q)) {
+      buckets[5].push(row);
     }
   }
   return buckets.flatMap((bucket) => bucket.sort(bySize)).slice(0, limit).map(toResult);
