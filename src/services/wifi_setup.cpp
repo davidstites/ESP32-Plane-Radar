@@ -69,18 +69,20 @@ WiFiManagerParameter s_param_lon("radar_lon", "Longitude (deg)", "0",
                                 kCoordParamLen, kCoordInputAttrs);
 
 constexpr int kRangeParamLen = 8;
-constexpr char kRangeInputAttrs[] = " type=\"number\" step=\"any\" min=\"1\" max=\"40\"";
+constexpr char kRangeInputAttrs[] = " type=\"number\" step=\"any\" min=\"1\" max=\"25\"";
 
 // What the range field was prefilled with: if it comes back unchanged the user did not edit
 // it, and re-parsing the rounded text would drift the range (or reinterpret it after a units change).
 char s_range_prefill[kRangeParamLen + 1] = "";
 
-WiFiManagerParameter s_param_range("radar_range", "Radar range (max 25 mi)", "10",
+WiFiManagerParameter s_param_range("radar_range", "Radar range (1 to 25, in the units above)", "10",
                                    kRangeParamLen, kRangeInputAttrs);
 
-char s_miles_checkbox_attrs[32] = "type=\"checkbox\"";
-WiFiManagerParameter s_param_miles("use_miles", "Display distances in miles", "T", 2,
-                                   s_miles_checkbox_attrs, WFM_LABEL_AFTER);
+// The unit is a plain <select>: WiFiManager has no select parameter, so the field is raw HTML
+// with the saved unit marked selected, and the submitted value is read from the request.
+constexpr char kUnitFieldName[] = "dist_unit";
+char s_unit_field_html[320] = "";
+WiFiManagerParameter s_param_unit(s_unit_field_html);
 
 char s_runways_checkbox_attrs[32] = "type=\"checkbox\"";
 WiFiManagerParameter s_param_runways("show_runways", "Show airport runways", "T", 2,
@@ -121,9 +123,14 @@ void refreshPortalParamValues() {
   ui::radar::formatRangeForPortal(range_buf, sizeof(range_buf));
   strncpy(s_range_prefill, range_buf, sizeof(s_range_prefill));
   s_param_range.setValue(range_buf, kRangeParamLen);
-  snprintf(s_miles_checkbox_attrs, sizeof(s_miles_checkbox_attrs), "type=\"checkbox\"%s",
-           ui::radar::useMiles() ? " checked" : "");
-  s_param_miles.setValue("T", 2);
+  const bool nautical = ui::radar::distanceUnit() == radar_geo::DistanceUnit::kNauticalMiles;
+  snprintf(s_unit_field_html, sizeof(s_unit_field_html),
+           "<label for=\"%s\">Distance units</label>"
+           "<select id=\"%s\" name=\"%s\">"
+           "<option value=\"sm\"%s>Statute miles (sm)</option>"
+           "<option value=\"nm\"%s>Nautical miles (nm)</option></select>",
+           kUnitFieldName, kUnitFieldName, kUnitFieldName, nautical ? "" : " selected",
+           nautical ? " selected" : "");
   snprintf(s_runways_checkbox_attrs, sizeof(s_runways_checkbox_attrs),
            "type=\"checkbox\"%s", ui::radar::showRunways() ? " checked" : "");
   s_param_runways.setValue("T", 2);
@@ -139,7 +146,7 @@ void onPortalParamsSaved() {
                                            s_param_lon.getValue())) {
     Serial.println("Invalid lat/lon in portal — keeping previous location");
   }
-  ui::radar::saveMilesFromPortal(s_param_miles.getValue());
+  ui::radar::saveUnitFromPortal(s_wm.server->arg(kUnitFieldName).c_str());
   if (strcmp(s_param_range.getValue(), s_range_prefill) != 0) {
     ui::radar::saveRangeFromPortal(s_param_range.getValue());
   }
@@ -156,7 +163,7 @@ void attachPortalParams(WiFiManager& wm) {
   wm.addParameter(&s_param_lat);
   wm.addParameter(&s_param_lon);
   wm.addParameter(&s_param_adv_close);
-  wm.addParameter(&s_param_miles);
+  wm.addParameter(&s_param_unit);
   wm.addParameter(&s_param_break);
   wm.addParameter(&s_param_range);
   wm.addParameter(&s_param_runways);

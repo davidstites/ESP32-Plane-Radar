@@ -130,20 +130,11 @@ void initLabelMetrics() {
   s_scale_label_h = tft.fontHeight();
   s_scale_label_max_w = 0;
   char label[12];
-  for (size_t i = 0; i < radar::kRangePresetCount; ++i) {
-    for (bool miles : {false, true}) {
-      radar::formatRing3Label(label, sizeof(label), radar::kRangePresets[i].ring3_km,
-                              miles);
-      const int w = tft.textWidth(label);
-      if (w > s_scale_label_max_w) {
-        s_scale_label_max_w = w;
-      }
-    }
-  }
-  // A range set in the portal can be wider than any preset, up to 25 mi.
-  for (bool miles : {false, true}) {
-    radar::formatRing3Label(label, sizeof(label), radar_geo::kMaxRingMiles * radar_geo::kKmPerMile,
-                            miles);
+  for (const radar_geo::DistanceUnit unit : {radar_geo::DistanceUnit::kStatuteMiles,
+                                              radar_geo::DistanceUnit::kNauticalMiles}) {
+    // The widest label is the largest range a user can set, which is at least every preset.
+    radar_geo::formatRingLabel(label, sizeof(label),
+                               radar_geo::kMaxRingUnits * radar_geo::kmPerUnit(unit), unit);
     s_scale_label_max_w = std::max(s_scale_label_max_w, static_cast<int>(tft.textWidth(label)));
   }
 

@@ -9,6 +9,8 @@
 
 #include <cerrno>
 
+#include <radar_geo/radar_geo.h>
+
 #include "adsb_parse/body_reader.h"
 #include "adsb_parse/connection_policy.h"
 #include "adsb_parse/retry_policy.h"
@@ -22,7 +24,6 @@ namespace services::adsb {
 namespace {
 
 constexpr char kApiBase[] = "https://opendata.adsb.fi/api/v3/lat/";
-constexpr float kKmPerNm = 1.852f;
 constexpr int kConnectAttemptMs = 200;
 using adsb_parse::kRequestTimeoutMs;
 
@@ -153,7 +154,7 @@ void finishFailedResponse(int code) {
   s_http.end();
 }
 
-float kmToNauticalMiles(float km) { return km / kKmPerNm; }
+float kmToNauticalMiles(float km) { return km / radar_geo::kKmPerNm; }
 
 }  // namespace
 
