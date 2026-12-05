@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace radar_geo {
 
@@ -12,7 +14,38 @@ const char* airportDisplayIdent(const char* icao) {
   return four_letters_with_k ? icao + 1 : icao;
 }
 
-bool parseRingRangeKm(const char* text, bool use_miles, float* out_km) {
+const char* unitSuffix(DistanceUnit unit) {
+  return unit == DistanceUnit::kNauticalMiles ? "nm" : "sm";
+}
+
+bool parseUnit(const char* text, DistanceUnit* out) {
+  if (text == nullptr) {
+    return false;
+  }
+  for (const DistanceUnit unit : {DistanceUnit::kStatuteMiles, DistanceUnit::kNauticalMiles}) {
+    if (std::strcmp(text, unitSuffix(unit)) == 0) {
+      *out = unit;
+      return true;
+    }
+  }
+  return false;
+}
+
+float clampRingKm(float km, DistanceUnit unit) {
+  const float unit_km = kmPerUnit(unit);
+  return std::min(std::max(km, unit_km), kMaxRingUnits * unit_km);
+}
+
+void formatRingLabel(char* buf, size_t len, float ring_km, DistanceUnit unit) {
+  const int value = static_cast<int>(std::lround(ring_km / kmPerUnit(unit)));
+  std::snprintf(buf, len, "%d%s", value, unitSuffix(unit));
+}
+
+void formatRingValue(char* buf, size_t len, float ring_km, DistanceUnit unit) {
+  std::snprintf(buf, len, "%.1f", ring_km / kmPerUnit(unit));
+}
+
+bool parseRingRangeKm(const char* text, DistanceUnit unit, float* out_km) {
   if (text == nullptr) {
     return false;
   }
@@ -24,10 +57,7 @@ bool parseRingRangeKm(const char* text, bool use_miles, float* out_km) {
   if (end == text || *end != '\0' || !std::isfinite(value)) {
     return false;
   }
-  const float unit_km = use_miles ? kKmPerMile : 1.0f;
-  const float max_km = kMaxRingMiles * kKmPerMile;
-  const float km = static_cast<float>(value) * unit_km;
-  *out_km = std::min(std::max(km, unit_km), max_km);
+  *out_km = clampRingKm(static_cast<float>(value) * kmPerUnit(unit), unit);
   return true;
 }
 
@@ -57,7 +87,6 @@ OffsetKm offsetKm(double center_lat, double center_lon, float lat, float lon) {
 }
 
 LatLon deadReckon(float lat, float lon, float track_deg, float gs_knots, uint32_t elapsed_ms) {
-  constexpr float kKmPerNm = 1.852f;
   constexpr float kMsPerHour = 3600000.0f;
   const float dist_km = gs_knots * kKmPerNm * (static_cast<float>(elapsed_ms) / kMsPerHour);
   const float rad = track_deg * kDegToRad;

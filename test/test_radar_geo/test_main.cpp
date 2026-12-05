@@ -425,39 +425,100 @@ TEST(RadarGeoTest, AirportDisplayIdentDropsLeadingKFromFourLetterCodes) {
   EXPECT_STREQ(radar_geo::airportDisplayIdent("KABCD"), "KABCD");
 }
 
-TEST(RadarGeoTest, ParseRingRangeKmConvertsMilesAndKm) {
-  float km = 0.0f;
-  ASSERT_TRUE(radar_geo::parseRingRangeKm("10", false, &km));
-  EXPECT_FLOAT_EQ(km, 10.0f);
-  ASSERT_TRUE(radar_geo::parseRingRangeKm("10", true, &km));
-  EXPECT_NEAR(km, 16.09344f, 1e-4f);
-  ASSERT_TRUE(radar_geo::parseRingRangeKm(" 7.5 ", true, &km));
-  EXPECT_NEAR(km, 7.5f * radar_geo::kKmPerMile, 1e-4f);
+using radar_geo::DistanceUnit;
+
+TEST(RadarGeoTest, KmPerUnitIsStatuteOrNauticalMile) {
+  EXPECT_FLOAT_EQ(radar_geo::kmPerUnit(DistanceUnit::kStatuteMiles), 1.609344f);
+  EXPECT_FLOAT_EQ(radar_geo::kmPerUnit(DistanceUnit::kNauticalMiles), 1.852f);
 }
 
-TEST(RadarGeoTest, ParseRingRangeKmClampsToOneUnitAndTwentyFiveMiles) {
+TEST(RadarGeoTest, UnitSuffixIsSmOrNm) {
+  EXPECT_STREQ(radar_geo::unitSuffix(DistanceUnit::kStatuteMiles), "sm");
+  EXPECT_STREQ(radar_geo::unitSuffix(DistanceUnit::kNauticalMiles), "nm");
+}
+
+TEST(RadarGeoTest, ParseUnitAcceptsOnlySmAndNm) {
+  DistanceUnit unit = DistanceUnit::kStatuteMiles;
+  ASSERT_TRUE(radar_geo::parseUnit("nm", &unit));
+  EXPECT_EQ(unit, DistanceUnit::kNauticalMiles);
+  ASSERT_TRUE(radar_geo::parseUnit("sm", &unit));
+  EXPECT_EQ(unit, DistanceUnit::kStatuteMiles);
+
+  unit = DistanceUnit::kNauticalMiles;
+  EXPECT_FALSE(radar_geo::parseUnit(nullptr, &unit));
+  EXPECT_FALSE(radar_geo::parseUnit("", &unit));
+  EXPECT_FALSE(radar_geo::parseUnit("km", &unit));
+  EXPECT_FALSE(radar_geo::parseUnit("SM", &unit));
+  EXPECT_FALSE(radar_geo::parseUnit("nmi", &unit));
+  EXPECT_EQ(unit, DistanceUnit::kNauticalMiles);
+}
+
+TEST(RadarGeoTest, ClampRingKmKeepsOneToTwentyFiveUnits) {
+  EXPECT_FLOAT_EQ(radar_geo::clampRingKm(20.0f, DistanceUnit::kStatuteMiles), 20.0f);
+  EXPECT_FLOAT_EQ(radar_geo::clampRingKm(0.5f, DistanceUnit::kStatuteMiles), 1.609344f);
+  EXPECT_NEAR(radar_geo::clampRingKm(100.0f, DistanceUnit::kStatuteMiles), 25.0f * 1.609344f,
+              1e-4f);
+  EXPECT_FLOAT_EQ(radar_geo::clampRingKm(0.5f, DistanceUnit::kNauticalMiles), 1.852f);
+  EXPECT_NEAR(radar_geo::clampRingKm(100.0f, DistanceUnit::kNauticalMiles), 25.0f * 1.852f,
+              1e-4f);
+  // The same km is in range in one unit and over the limit in the other.
+  EXPECT_FLOAT_EQ(radar_geo::clampRingKm(45.0f, DistanceUnit::kNauticalMiles), 45.0f);
+  EXPECT_LT(radar_geo::clampRingKm(45.0f, DistanceUnit::kStatuteMiles), 45.0f);
+}
+
+TEST(RadarGeoTest, FormatRingLabelRoundsToWholeUnitsWithSuffix) {
+  char buf[12];
+  radar_geo::formatRingLabel(buf, sizeof(buf), 10.0f * 1.609344f, DistanceUnit::kStatuteMiles);
+  EXPECT_STREQ(buf, "10sm");
+  radar_geo::formatRingLabel(buf, sizeof(buf), 10.0f * 1.852f, DistanceUnit::kNauticalMiles);
+  EXPECT_STREQ(buf, "10nm");
+  radar_geo::formatRingLabel(buf, sizeof(buf), 7.4f * 1.852f, DistanceUnit::kNauticalMiles);
+  EXPECT_STREQ(buf, "7nm");
+  radar_geo::formatRingLabel(buf, sizeof(buf), 7.6f * 1.852f, DistanceUnit::kNauticalMiles);
+  EXPECT_STREQ(buf, "8nm");
+}
+
+TEST(RadarGeoTest, FormatRingValueIsOneDecimalInTheUnit) {
+  char buf[12];
+  radar_geo::formatRingValue(buf, sizeof(buf), 10.0f * 1.609344f, DistanceUnit::kStatuteMiles);
+  EXPECT_STREQ(buf, "10.0");
+  radar_geo::formatRingValue(buf, sizeof(buf), 7.5f * 1.852f, DistanceUnit::kNauticalMiles);
+  EXPECT_STREQ(buf, "7.5");
+}
+
+TEST(RadarGeoTest, ParseRingRangeKmConvertsStatuteAndNauticalMiles) {
   float km = 0.0f;
-  const float max_km = 25.0f * radar_geo::kKmPerMile;
-  ASSERT_TRUE(radar_geo::parseRingRangeKm("25", true, &km));
-  EXPECT_NEAR(km, max_km, 1e-4f);
-  ASSERT_TRUE(radar_geo::parseRingRangeKm("250", true, &km));
-  EXPECT_NEAR(km, max_km, 1e-4f);
-  ASSERT_TRUE(radar_geo::parseRingRangeKm("100", false, &km));
-  EXPECT_NEAR(km, max_km, 1e-4f);
-  ASSERT_TRUE(radar_geo::parseRingRangeKm("0.2", true, &km));
+  ASSERT_TRUE(radar_geo::parseRingRangeKm("10", DistanceUnit::kStatuteMiles, &km));
+  EXPECT_NEAR(km, 16.09344f, 1e-4f);
+  ASSERT_TRUE(radar_geo::parseRingRangeKm("10", DistanceUnit::kNauticalMiles, &km));
+  EXPECT_NEAR(km, 18.52f, 1e-4f);
+  ASSERT_TRUE(radar_geo::parseRingRangeKm(" 7.5 ", DistanceUnit::kNauticalMiles, &km));
+  EXPECT_NEAR(km, 7.5f * radar_geo::kKmPerNm, 1e-4f);
+}
+
+TEST(RadarGeoTest, ParseRingRangeKmClampsToOneUnitAndTwentyFiveUnits) {
+  float km = 0.0f;
+  ASSERT_TRUE(radar_geo::parseRingRangeKm("25", DistanceUnit::kStatuteMiles, &km));
+  EXPECT_NEAR(km, 25.0f * radar_geo::kKmPerMile, 1e-4f);
+  ASSERT_TRUE(radar_geo::parseRingRangeKm("250", DistanceUnit::kStatuteMiles, &km));
+  EXPECT_NEAR(km, 25.0f * radar_geo::kKmPerMile, 1e-4f);
+  ASSERT_TRUE(radar_geo::parseRingRangeKm("250", DistanceUnit::kNauticalMiles, &km));
+  EXPECT_NEAR(km, 25.0f * radar_geo::kKmPerNm, 1e-4f);
+  ASSERT_TRUE(radar_geo::parseRingRangeKm("0.2", DistanceUnit::kStatuteMiles, &km));
   EXPECT_NEAR(km, radar_geo::kKmPerMile, 1e-4f);
-  ASSERT_TRUE(radar_geo::parseRingRangeKm("-5", false, &km));
-  EXPECT_FLOAT_EQ(km, 1.0f);
+  ASSERT_TRUE(radar_geo::parseRingRangeKm("-5", DistanceUnit::kNauticalMiles, &km));
+  EXPECT_NEAR(km, radar_geo::kKmPerNm, 1e-4f);
 }
 
 TEST(RadarGeoTest, ParseRingRangeKmRejectsNonNumbers) {
   float km = 42.0f;
-  EXPECT_FALSE(radar_geo::parseRingRangeKm(nullptr, true, &km));
-  EXPECT_FALSE(radar_geo::parseRingRangeKm("", true, &km));
-  EXPECT_FALSE(radar_geo::parseRingRangeKm("abc", true, &km));
-  EXPECT_FALSE(radar_geo::parseRingRangeKm("12abc", true, &km));
-  EXPECT_FALSE(radar_geo::parseRingRangeKm("nan", true, &km));
-  EXPECT_FALSE(radar_geo::parseRingRangeKm("inf", true, &km));
+  const DistanceUnit sm = DistanceUnit::kStatuteMiles;
+  EXPECT_FALSE(radar_geo::parseRingRangeKm(nullptr, sm, &km));
+  EXPECT_FALSE(radar_geo::parseRingRangeKm("", sm, &km));
+  EXPECT_FALSE(radar_geo::parseRingRangeKm("abc", sm, &km));
+  EXPECT_FALSE(radar_geo::parseRingRangeKm("12abc", sm, &km));
+  EXPECT_FALSE(radar_geo::parseRingRangeKm("nan", sm, &km));
+  EXPECT_FALSE(radar_geo::parseRingRangeKm("inf", sm, &km));
   EXPECT_FLOAT_EQ(km, 42.0f);
 }
 

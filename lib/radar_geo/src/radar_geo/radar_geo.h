@@ -8,9 +8,34 @@ namespace radar_geo {
 /** Flat-earth approximation: 1° of latitude ≈ 111 km. */
 constexpr float kKmPerDeg = 111.0f;
 constexpr float kDegToRad = 0.01745329252f;
+/** Statute mile ("sm"). */
 constexpr float kKmPerMile = 1.609344f;
-/** Largest radar range (the scale shown on the ring) a user can set. */
-constexpr float kMaxRingMiles = 25.0f;
+/** Nautical mile ("nm"). */
+constexpr float kKmPerNm = 1.852f;
+/** Largest radar range (the scale shown on the ring) a user can set, in the chosen unit. */
+constexpr float kMaxRingUnits = 25.0f;
+
+/** The unit the radar range and ring labels are shown in. */
+enum class DistanceUnit : uint8_t { kStatuteMiles = 0, kNauticalMiles = 1 };
+
+constexpr float kmPerUnit(DistanceUnit unit) {
+  return unit == DistanceUnit::kNauticalMiles ? kKmPerNm : kKmPerMile;
+}
+
+/** "sm" or "nm": the ring-label suffix and the value the portal's unit field submits. */
+const char* unitSuffix(DistanceUnit unit);
+
+/** Parse "sm" or "nm" (the portal's unit field). Returns false, leaving *out alone, otherwise. */
+bool parseUnit(const char* text, DistanceUnit* out);
+
+/** km limited to between one unit and kMaxRingUnits of the given unit. */
+float clampRingKm(float km, DistanceUnit unit);
+
+/** Ring label for a range, such as "10sm" or "9nm" (rounded to whole units). */
+void formatRingLabel(char* buf, size_t len, float ring_km, DistanceUnit unit);
+
+/** A range in the given unit to one decimal place, such as "10.0", for the portal's field. */
+void formatRingValue(char* buf, size_t len, float ring_km, DistanceUnit unit);
 
 /** Offset from the radar center in km: x east, y north, and straight-line distance. */
 struct OffsetKm {
@@ -36,10 +61,10 @@ struct ScreenPoint {
 const char* airportDisplayIdent(const char* icao);
 
 /**
- * Parse a range typed in the portal, in miles or km, into km. Clamped to between one unit
- * (1 mi or 1 km) and kMaxRingMiles. Returns false, leaving *out_km alone, if text is not a number.
+ * Parse a range typed in the portal, in the given unit, into km. Clamped by clampRingKm().
+ * Returns false, leaving *out_km alone, if text is not a number.
  */
-bool parseRingRangeKm(const char* text, bool use_miles, float* out_km);
+bool parseRingRangeKm(const char* text, DistanceUnit unit, float* out_km);
 
 /** The first preset larger than current_km, or the first preset when none is larger. */
 float nextRingKm(float current_km, const float* presets_km, size_t count);

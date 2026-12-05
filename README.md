@@ -37,6 +37,8 @@ The 3 s hold works any time the firmware is running, including during Wi‑Fi co
 2. **Configure WiFi** changes the network. **Setup** holds units, range and overlays; its **Set location with address search** link reopens the setup page for this device, and raw latitude/longitude are under **Advanced**. Save on each page
    **`/info`** shows the firmware build number, running slot, last reset reason, uptime, free heap and the Wi‑Fi details, with a **Reset Wi‑Fi, location and units** button (same as the 3 s hold; asks first). The library's browser firmware upload (`/update`) and its `/restart`, `/erase`, `/exit` and `/close` routes are closed (404); updates come through the signed OTA manifest.
 
+Every portal page except the home page has a small **Wi‑Fi / Setup / Info** bar at the top (added by a script in the shared head HTML, `kPortalHeadHtml`), so you can move between pages without the browser back button. The home page keeps the library's own menu.
+
 The same portal runs on the setup AP and on the device’s LAN IP while connected to Wi‑Fi. mDNS hostname is `plane-radar` → **plane-radar.local** (`kPortalHostname` in `config.h`). Some clients resolve `.local` slowly; use the IP if needed.
 
 **Custom fields** (stored in NVS):
@@ -44,7 +46,8 @@ The same portal runs on the setup AP and on the device’s LAN IP while connecte
 | Field | Purpose |
 |-------|---------|
 | **Latitude / Longitude** (under *Advanced*) | Radar center and ADS-B query position. Normally set by the hosted setup page; the fields are prefilled with the saved location and are only saved when you change them |
-| **Display distances in miles** | Ring scale label in **mi** instead of **km** (e.g. `6mi` vs `10km`) |
+| **Distance units** | **Statute miles (sm)**, the default, or **nautical miles (nm)**. Sets the ring label (e.g. `10sm` or `10nm`) and the units of the range field |
+| **Radar range** | The number on ring 3, from 1 to 25 in the chosen unit. Switching units re-clamps it, since 25 nm is farther than 25 sm |
 | **Show airport runways** | Major-airport runway lines on the radar (off to hide the lines; airport labels and METAR dots stay) |
 
 **Location hand-off** (`GET /location?lat=…&lon=…&token=…`): the hosted page navigates your browser to the device with the setup code from the QR screen. A wrong or missing code returns 403, bad coordinates 400, and nothing is saved. The code is random per boot and stops a stray or mistyped request from changing your radar's center. It is not a security boundary: the portal has no login, and WiFiManager's own `/paramsave` and `/wifisave` pages accept requests from any page on your network without a code.
@@ -74,14 +77,16 @@ Layout and colors: `include/ui/radar_theme.h`.
 
 ### Range presets
 
-| Ring 3 label | Outer radius (aircraft scale) |
-|------------|-------------------------------|
-| 5 km / 3 mi | ~6.7 km |
-| 10 km / 6 mi | ~13.3 km (default) |
-| 15 km / 9 mi | ~20 km |
-| 25 km / 16 mi | ~33.3 km |
+The button steps through round numbers in the chosen unit, so `sm` and `nm` each get their own set of distances:
 
-Preset and miles/km choice persist across reboot (`planeradar` NVS namespace).
+| Ring 3 label | Outer radius (sm) | Outer radius (nm) |
+|--------------|-------------------|-------------------|
+| 5 | ~10.7 km | ~12.3 km |
+| 10 (default) | ~21.5 km | ~24.7 km |
+| 15 | ~32.2 km | ~37.0 km |
+| 25 | ~53.6 km | ~61.7 km |
+
+Range and unit choice persist across reboot (`planeradar` NVS namespace).
 
 ### Runways
 

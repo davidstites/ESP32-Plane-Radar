@@ -18,7 +18,21 @@ button.D{background:#e5534b;color:#fff}
 dt,td{color:#d7f5e3}
 details.adv{margin:12px 0;padding:4px 12px;background:#121b16;border:1px solid #2a3d32;border-radius:.6rem}
 details.adv summary{cursor:pointer;padding:10px 0;color:#8aa196;font-weight:600}
-</style>)css";
+nav.pnav{display:flex;gap:8px;justify-content:center;margin:0 0 14px}
+nav.pnav a{padding:8px 16px;border:1px solid #2a3d32;border-radius:.6rem;background:#121b16;text-decoration:none}
+nav.pnav a.on{background:#34d27b;color:#04110a;font-weight:700}
+</style>
+<script>
+// Top navigation on every page, including the library's own. The home page already has its
+// own menu of buttons, so it is skipped.
+document.addEventListener('DOMContentLoaded',function(){
+var p=location.pathname;if(p=='/')return;
+var n=document.createElement('nav');n.className='pnav';
+[['/wifi','Wi-Fi'],['/param','Setup'],['/info','Info']].forEach(function(l){
+var a=document.createElement('a');a.href=l[0];a.textContent=l[1];
+if(p==l[0])a.className='on';n.appendChild(a)});
+document.body.insertBefore(n,document.body.firstChild)});
+</script>)css";
 
 /**
  * Layout the library's own pages get from its stylesheet (centred column, full-width buttons).
