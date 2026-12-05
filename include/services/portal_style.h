@@ -20,6 +20,16 @@ details.adv{margin:12px 0;padding:4px 12px;background:#121b16;border:1px solid #
 details.adv summary{cursor:pointer;padding:10px 0;color:#8aa196;font-weight:600}
 </style>)css";
 
+/**
+ * Layout the library's own pages get from its stylesheet (centred column, full-width buttons).
+ * Pages we serve ourselves load this first and then kPortalHeadHtml for the colours.
+ */
+constexpr char kStandalonePageBaseHtml[] =
+    "<style>div,input,button{box-sizing:border-box}"
+    ".wrap{display:inline-block;min-width:260px;max-width:460px}"
+    "button{width:100%;border:0;cursor:pointer;border-radius:.6rem;font-size:1.2rem;margin:12px 0}"
+    "dd{margin:0 0 8px}</style>";
+
 static_assert(sizeof(kPortalHeadHtml) <= 3072, "portal CSS over its 3 KB budget");
 
 }  // namespace services::portal
