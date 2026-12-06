@@ -15,7 +15,7 @@
 - Image: 240x240, 8-bit palette BMP, bottom-up rows, header 1,078 bytes, total 58,678 bytes, fixed `Content-Length`.
 - Nothing copied or retained: no snapshot, no TTL. Extra heap is a palette/row chunk only.
 - The whole image is sent inside one handler call (never spread over loop passes: that would tear).
-- Chunk = one row (240 B). Call `services::ota::feedLoopWdtIfArmed()` between chunks. Abort past a 3,000 ms deadline.
+- Chunk = one row (240 B). Call `services::ota::feedLoopWdtIfArmed()` between chunks. Abort past an 8,000 ms deadline (ruling: 3 s truncated images while boot-time weather fetches slowed the link to 2-5 s).
 - HTTP 503 with a short text body when: no complete radar frame is current (sprite not allocated, or QR/status screen showing); OTA check running (`services::ota::checkRunning()`); free heap or largest free block under the floors.
 - No auth. No PNG/JPEG. No board-button trigger.
 - `lib/` stays at 100% line coverage (`scripts/coverage.sh`). Build must be warning-free. Branch `feature/portal-screenshot-bmp`; never push to main. Commit trailer:

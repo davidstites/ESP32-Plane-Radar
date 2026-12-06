@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include <Preferences.h>
+#include <esp_heap_caps.h>
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
@@ -16,6 +17,7 @@
 #endif
 
 #include "config.h"
+#include "bmp_writer/bmp_writer.h"
 #include "hardware/boot_button.h"
 #include "info_page/info_page.h"
 #include "services/crash_log.h"
@@ -24,7 +26,9 @@
 #include "services/radar_location.h"
 #include "services/setup_session.h"
 #include "setup_link/setup_link.h"
+#include "ui/radar_display.h"
 #include "ui/radar_range.h"
+#include "ui/radar_theme.h"
 #include "ui/status_screens.h"
 
 namespace {
@@ -402,12 +406,59 @@ void handleResetWifiRoute() {
  * - /restart, /erase, /exit and /close are unauthenticated GETs that reboot, wipe the Wi-Fi
  *   config, or leave the portal. The reset button on /info replaces /erase.
  */
+/**
+ * GET /screenshot.bmp: the radar frame on the panel right now, streamed from the frame sprite a
+ * row at a time (nothing is copied or kept). This runs inside loop() via s_wm.process(), so the
+ * sprite cannot change mid-send; the redraw is simply paused until the send ends. The whole
+ * image goes out in this one call: spreading it over loop passes would tear it.
+ */
+void handleScreenshotRoute() {
+  constexpr uint16_t kDim = ui::radar::kSize;
+  const uint8_t* frame = ui::radarFrameBuffer();
+  const uint32_t heap_free = ESP.getFreeHeap();
+  const uint32_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  Serial.printf("screenshot: heap free %u, largest block %u\n", static_cast<unsigned>(heap_free),
+                static_cast<unsigned>(largest));
+  const bmp_writer::Refusal refusal =
+      bmp_writer::checkRequest(frame != nullptr, services::ota::checkRunning(), heap_free, largest,
+                               config::kScreenshotMinFreeHeap, config::kScreenshotMinLargestBlock);
+  if (refusal != bmp_writer::Refusal::None) {
+    s_wm.server->send(503, "text/plain", bmp_writer::refusalMessage(refusal));
+    return;
+  }
+
+  s_wm.server->setContentLength(bmp_writer::totalSize(kDim, kDim));
+  s_wm.server->sendHeader("Cache-Control", "no-store");
+  s_wm.server->sendHeader("Content-Disposition", "inline; filename=radar.bmp");
+  s_wm.server->send(200, "image/bmp", "");
+
+  WiFiClient client = s_wm.server->client();
+  uint8_t header[bmp_writer::kHeaderSize];
+  const size_t header_len = bmp_writer::writeHeader(header, sizeof(header), kDim, kDim);
+  const unsigned long start = millis();
+  bool ok = client.write(header, header_len) == header_len;
+  uint16_t row = 0;
+  for (; ok && row < kDim; ++row) {
+    ok = client.write(frame + static_cast<size_t>(bmp_writer::sourceRow(row, kDim)) * kDim, kDim) == kDim;
+    services::ota::feedLoopWdtIfArmed();
+    if (ok && bmp_writer::deadlineExpired(start, millis(), config::kScreenshotDeadlineMs)) {
+      ok = false;
+    }
+  }
+  if (!ok) {
+    Serial.printf("screenshot: transfer aborted at row %u after %lu ms\n", static_cast<unsigned>(row),
+                  millis() - start);
+    client.stop();
+  }
+}
+
 void handleRouteGone() { s_wm.server->send(404, "text/plain", "not found"); }
 
 void registerPortalRoutes() {
   s_wm.server->on("/location", HTTP_GET, handleLocationRoute);
   s_wm.server->on("/api/crash-log", HTTP_GET, handleCrashLogRoute);
   s_wm.server->on("/info", HTTP_GET, handleInfoRoute);
+  s_wm.server->on("/screenshot.bmp", HTTP_GET, handleScreenshotRoute);
   s_wm.server->on("/reset-wifi", HTTP_POST, handleResetWifiRoute);
   for (const char* uri : {"/update", "/u", "/restart", "/erase", "/exit", "/close"}) {
     s_wm.server->on(uri, handleRouteGone);

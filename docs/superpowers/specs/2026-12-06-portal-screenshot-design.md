@@ -46,7 +46,7 @@ of the device. A **Screenshot** button on `/info` returns the current radar fram
   row (BMP is bottom-up). Total size 58,678 B. No Arduino dependencies.
 - **Route** `GET /screenshot.bmp`, registered in `registerPortalRoutes` (`wifi_setup.cpp:407`),
   handler glue kept thin in `src/`. Sends fixed `Content-Length`, writes in small chunks
-  (one row, 240 B), calls `feedLoopWdtIfArmed()` between chunks, aborts past a ~3 s deadline.
+  (one row, 240 B), calls `feedLoopWdtIfArmed()` between chunks, aborts past a 8 s deadline (3 s truncated images during boot-time weather fetches).
 - **Refusals (HTTP 503 + short text):** sprite not allocated; radar not the active screen; OTA
   check running (`services::ota::checkRunning()`); free heap or largest free block under a
   floor.
