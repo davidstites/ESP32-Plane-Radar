@@ -44,6 +44,11 @@ class StreamSink {
   virtual ~StreamSink() = default;
   /** Bytes accepted now (> 0), 0 if the peer was not ready, < 0 if the connection failed. */
   virtual int tryWrite(const uint8_t* data, size_t len) = 0;
+  /**
+   * Bytes written but not yet acknowledged by the peer: 0 when all of them are, < 0 if the
+   * connection is gone. May wait up to 100 ms before reporting > 0.
+   */
+  virtual int pendingBytes() = 0;
   virtual uint32_t nowMs() = 0;
   /** Called at the start of every pass, including stalled ones (feeds the loop watchdog). */
   virtual void tick() = 0;
@@ -57,5 +62,12 @@ enum class StreamResult : uint8_t { Done, Failed, Timeout };
  * The deadline is also checked on entry, so repeated calls sharing one startMs stay bounded.
  */
 StreamResult streamBytes(StreamSink& sink, const uint8_t* data, size_t len, uint32_t startMs, uint32_t limitMs);
+
+/**
+ * Waits for the peer to acknowledge everything written, since accepted bytes may still be queued.
+ * Same results and deadline as streamBytes(), except that an acknowledgement seen after the
+ * deadline still counts as Done.
+ */
+StreamResult awaitDrain(StreamSink& sink, uint32_t startMs, uint32_t limitMs);
 
 }  // namespace bmp_writer

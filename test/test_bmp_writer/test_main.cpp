@@ -120,6 +120,13 @@ class FakeSink : public StreamSink {
   uint32_t stepMs = 0;
   int ticks = 0;
   size_t written = 0;
+  std::vector<int> pending{0};  // unacknowledged bytes per pass; the last answer repeats
+  size_t drainPass = 0;
+  int pendingBytes() override {
+    const int a = drainPass < pending.size() ? pending[drainPass] : pending.back();
+    ++drainPass;
+    return a;
+  }
   int tryWrite(const uint8_t*, size_t n) override {
     const int a = pass < script.size() ? script[pass] : script.back();
     ++pass;
@@ -209,6 +216,39 @@ TEST(Stream, RowByRowCallsCannotBypassTheDeadline) {
   }
   EXPECT_EQ(StreamResult::Timeout, last);
   EXPECT_LT(done_calls, 100);
+}
+
+TEST(Drain, AlreadyAcknowledgedIsDone) {
+  FakeSink s;
+  EXPECT_EQ(StreamResult::Done, awaitDrain(s, 0, 8000));
+}
+
+TEST(Drain, WaitsForTheLastAcknowledgement) {
+  FakeSink s;
+  s.pending = {500, 100, 0};
+  EXPECT_EQ(StreamResult::Done, awaitDrain(s, 0, 8000));
+  EXPECT_EQ(3, s.ticks);  // one tick per pass, so the watchdog is fed while waiting
+}
+
+TEST(Drain, NeverAcknowledgedTimesOut) {
+  FakeSink s;
+  s.pending = {500};
+  s.stepMs = 200;
+  EXPECT_EQ(StreamResult::Timeout, awaitDrain(s, 0, 1000));
+  EXPECT_GT(s.now, 1000u);
+  EXPECT_LE(s.drainPass, 6u);
+}
+
+TEST(Drain, ConnectionGoneFails) {
+  FakeSink s;
+  s.pending = {500, -1};
+  EXPECT_EQ(StreamResult::Failed, awaitDrain(s, 0, 8000));
+}
+
+TEST(Drain, AcknowledgedAtTheDeadlineIsDone) {
+  FakeSink s;
+  s.now = 9000;  // the send used the whole budget, but nothing is left unacknowledged
+  EXPECT_EQ(StreamResult::Done, awaitDrain(s, 0, 8000));
 }
 
 int main(int argc, char** argv) {

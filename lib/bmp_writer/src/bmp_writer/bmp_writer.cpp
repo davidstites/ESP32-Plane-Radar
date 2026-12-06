@@ -89,4 +89,14 @@ StreamResult streamBytes(StreamSink& sink, const uint8_t* data, size_t len, uint
   return StreamResult::Done;
 }
 
+StreamResult awaitDrain(StreamSink& sink, uint32_t startMs, uint32_t limitMs) {
+  for (;;) {
+    sink.tick();
+    const int pending = sink.pendingBytes();
+    if (pending < 0) return StreamResult::Failed;
+    if (pending == 0) return StreamResult::Done;
+    if (deadlineExpired(startMs, sink.nowMs(), limitMs)) return StreamResult::Timeout;
+  }
+}
+
 }  // namespace bmp_writer

@@ -21,7 +21,7 @@
 #include "config.h"
 #include "bmp_writer/bmp_writer.h"
 #include "hardware/boot_button.h"
-#include "hardware/tcp_abort.h"
+#include "hardware/tcp_connection.h"
 #include "info_page/info_page.h"
 #include "services/crash_log.h"
 #include "services/ota_service.h"
@@ -442,11 +442,23 @@ class ScreenshotSink : public bmp_writer::StreamSink {
     }
     return (sent < 0 && errno == EAGAIN) ? 0 : -1;
   }
+  int pendingBytes() override {
+    const int fd = client_.fd();
+    if (fd < 0 || services::ota::checkRunning()) {
+      return -1;  // same rule as tryWrite()
+    }
+    const int unacked = tcpUnackedBytes(fd);
+    if (unacked > 0) {
+      delay(kDrainWaitMs);
+    }
+    return unacked;
+  }
   uint32_t nowMs() override { return millis(); }
   void tick() override { services::ota::feedLoopWdtIfArmed(); }
 
  private:
   static constexpr long kSelectWaitUs = 100000;
+  static constexpr uint32_t kDrainWaitMs = 10;
   WiFiClient client_;
 };
 
@@ -489,7 +501,13 @@ void handleScreenshotRoute() {
     const uint8_t* src = frame + static_cast<size_t>(bmp_writer::sourceRow(row, kDim)) * kDim;
     result = bmp_writer::streamBytes(sink, src, kDim, start, config::kScreenshotDeadlineMs);
   }
-  if (result != StreamResult::Done) {
+  if (result == StreamResult::Done) {
+    result = bmp_writer::awaitDrain(sink, start, config::kScreenshotDeadlineMs);
+  }
+  if (result == StreamResult::Done) {
+    Serial.printf("screenshot: sent and acknowledged in %lu ms\n",
+                  static_cast<unsigned long>(millis() - start));
+  } else {
     Serial.printf("screenshot: transfer %s at row %u after %lu ms\n",
                   result == StreamResult::Timeout ? "timed out" : "failed", static_cast<unsigned>(row),
                   static_cast<unsigned long>(millis() - start));
