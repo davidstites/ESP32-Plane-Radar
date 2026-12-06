@@ -13,6 +13,7 @@
 #include "config.h"
 #include "hardware/display.h"
 #include "hardware/display_font.h"
+#include "ui/radar_display.h"
 
 namespace {
 
@@ -84,6 +85,7 @@ void applyLineStyle(const TextLine& line) {
 }
 
 void drawTextBlock(uint16_t bg, uint16_t fg, const TextLine* lines, size_t count) {
+  ui::radarFrameInvalidate();
   tft.fillScreen(bg);
   tft.setTextColor(fg, bg);
   tft.setTextDatum(textdatum_t::middle_center);
@@ -142,6 +144,7 @@ void fitSsidLine() {
 }
 
 void drawConnectingText() {
+  ui::radarFrameInvalidate();
   tft.fillScreen(config::kColorBlack);
 
   tft.setTextDatum(textdatum_t::middle_center);
@@ -255,6 +258,7 @@ void statusScreenWifiReset() {
 }
 
 void statusScreenSetupQr(const char* url, const char* ip, const char* token) {
+  ui::radarFrameInvalidate();
   tft.fillScreen(kQrLight);
 
   if (setup_link::encodeQr(url, &s_setup_qr)) {
