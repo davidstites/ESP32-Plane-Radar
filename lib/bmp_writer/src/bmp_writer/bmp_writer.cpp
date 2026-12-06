@@ -74,4 +74,16 @@ const char* refusalMessage(Refusal r) {
 
 bool deadlineExpired(uint32_t startMs, uint32_t nowMs, uint32_t limitMs) { return (nowMs - startMs) > limitMs; }
 
+StreamResult streamBytes(StreamSink& sink, const uint8_t* data, size_t len, uint32_t startMs, uint32_t limitMs) {
+  size_t sent = 0;
+  while (sent < len) {
+    sink.tick();
+    const int n = sink.tryWrite(data + sent, len - sent);
+    if (n < 0) return StreamResult::Failed;
+    sent += static_cast<size_t>(n);
+    if (sent < len && deadlineExpired(startMs, sink.nowMs(), limitMs)) return StreamResult::Timeout;
+  }
+  return StreamResult::Done;
+}
+
 }  // namespace bmp_writer

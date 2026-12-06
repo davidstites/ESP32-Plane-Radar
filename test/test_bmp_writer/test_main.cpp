@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 #include "bmp_writer/bmp_writer.h"
 
@@ -106,6 +107,91 @@ TEST(Deadline, Boundary) {
 TEST(Deadline, SurvivesMillisWrap) {
   EXPECT_FALSE(deadlineExpired(0xFFFFFF00u, 0x100u, 1000));
   EXPECT_TRUE(deadlineExpired(0xFFFFFF00u, 0x100u, 100));
+}
+
+namespace {
+// Scripted sink: each pass takes the next scripted answer (bytes to accept, 0 = not ready,
+// negative = error); the clock advances by stepMs per pass.
+class FakeSink : public StreamSink {
+ public:
+  std::vector<int> script;
+  size_t pass = 0;
+  uint32_t now = 0;
+  uint32_t stepMs = 0;
+  int ticks = 0;
+  size_t written = 0;
+  int tryWrite(const uint8_t*, size_t n) override {
+    const int a = pass < script.size() ? script[pass] : script.back();
+    ++pass;
+    if (a <= 0) return a;
+    const size_t took = static_cast<size_t>(a) < n ? static_cast<size_t>(a) : n;
+    written += took;
+    return static_cast<int>(took);
+  }
+  uint32_t nowMs() override { return now += stepMs; }
+  void tick() override { ++ticks; }
+};
+}  // namespace
+
+TEST(Stream, WritesEverythingAcrossPartialWrites) {
+  FakeSink s;
+  s.script = {100};
+  uint8_t data[250] = {};
+  EXPECT_EQ(StreamResult::Done, streamBytes(s, data, sizeof(data), 0, 8000));
+  EXPECT_EQ(250u, s.written);
+  EXPECT_EQ(3, s.ticks);  // 100 + 100 + 50: one tick per pass
+}
+
+TEST(Stream, EmptyInputIsDoneWithoutTouchingTheSink) {
+  FakeSink s;
+  s.script = {-1};
+  EXPECT_EQ(StreamResult::Done, streamBytes(s, nullptr, 0, 0, 8000));
+  EXPECT_EQ(0u, s.pass);
+}
+
+TEST(Stream, ConnectionErrorFailsKeepingWhatWasSent) {
+  FakeSink s;
+  s.script = {100, -1};
+  uint8_t data[250] = {};
+  EXPECT_EQ(StreamResult::Failed, streamBytes(s, data, sizeof(data), 0, 8000));
+  EXPECT_EQ(100u, s.written);
+}
+
+TEST(Stream, SilentPeerTimesOutAndTicksEveryStalledPass) {
+  FakeSink s;
+  s.script = {0};  // never ready
+  s.stepMs = 200;
+  uint8_t data[10] = {};
+  EXPECT_EQ(StreamResult::Timeout, streamBytes(s, data, sizeof(data), 0, 1000));
+  EXPECT_EQ(0u, s.written);
+  EXPECT_EQ(static_cast<int>(s.pass), s.ticks);  // the watchdog is fed on stalled passes too
+  EXPECT_LE(s.pass, 6u);                          // gave up right after the limit (1000 ms / 200 ms)
+}
+
+TEST(Stream, TricklingPeerStillHitsTheDeadline) {
+  FakeSink s;
+  s.script = {1};  // one byte per pass, forever
+  s.stepMs = 100;
+  uint8_t data[1000] = {};
+  EXPECT_EQ(StreamResult::Timeout, streamBytes(s, data, sizeof(data), 0, 500));
+  EXPECT_LT(s.written, 1000u);
+}
+
+TEST(Stream, DeadlineIsMeasuredFromStartAcrossMillisWrap) {
+  FakeSink s;
+  s.script = {0};
+  s.now = 0xFFFFFF00u;
+  s.stepMs = 200;
+  uint8_t data[10] = {};
+  EXPECT_EQ(StreamResult::Timeout, streamBytes(s, data, sizeof(data), 0xFFFFFF00u, 1000));
+}
+
+TEST(Stream, CompletionWinsOverAnExpiredDeadlineOnTheLastPass) {
+  FakeSink s;
+  s.script = {10};
+  s.now = 9000;  // already past the limit when the pass starts
+  uint8_t data[10] = {};
+  EXPECT_EQ(StreamResult::Done, streamBytes(s, data, sizeof(data), 0, 8000));
 }
 
 int main(int argc, char** argv) {

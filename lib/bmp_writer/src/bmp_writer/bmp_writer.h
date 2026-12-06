@@ -35,4 +35,27 @@ const char* refusalMessage(Refusal r);
 /** True once more than limitMs has elapsed since startMs; correct across a millis() wrap. */
 bool deadlineExpired(uint32_t startMs, uint32_t nowMs, uint32_t limitMs);
 
+/**
+ * Where streamBytes() sends bytes. tryWrite() must never block for long (tens of ms at most):
+ * the pump's deadline and watchdog feeding only run between calls.
+ */
+class StreamSink {
+ public:
+  virtual ~StreamSink() = default;
+  /** Bytes accepted now (> 0), 0 if the peer was not ready, < 0 if the connection failed. */
+  virtual int tryWrite(const uint8_t* data, size_t len) = 0;
+  virtual uint32_t nowMs() = 0;
+  /** Called at the start of every pass, including stalled ones (feeds the loop watchdog). */
+  virtual void tick() = 0;
+};
+
+enum class StreamResult : uint8_t { Done, Failed, Timeout };
+
+/**
+ * Pushes len bytes through the sink, one non-blocking pass at a time. Gives up with Timeout once
+ * more than limitMs has passed since startMs without finishing, and with Failed on a sink error.
+ * Finishing wins over an expired deadline on the pass that completes.
+ */
+StreamResult streamBytes(StreamSink& sink, const uint8_t* data, size_t len, uint32_t startMs, uint32_t limitMs);
+
 }  // namespace bmp_writer

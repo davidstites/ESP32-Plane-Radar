@@ -7,7 +7,9 @@
 #include <cstring>
 
 #include <Preferences.h>
+#include <cerrno>
 #include <esp_heap_caps.h>
+#include <lwip/sockets.h>
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
@@ -408,6 +410,46 @@ void handleResetWifiRoute() {
  *   config, or leave the portal. The reset button on /info replaces /erase.
  */
 /**
+ * Non-blocking socket writer for the screenshot. WiFiClient::write() can block ~10 s on a silent
+ * peer (10 retries x 1 s select, restarted whenever any bytes go out), which would outlast the 5 s
+ * loop watchdog on an unconfirmed OTA build. Each call here waits at most kSelectWaitUs.
+ */
+class ScreenshotSink : public bmp_writer::StreamSink {
+ public:
+  explicit ScreenshotSink(WiFiClient client) : client_(client) {}
+  WiFiClient& client() { return client_; }
+
+  int tryWrite(const uint8_t* data, size_t len) override {
+    const int fd = client_.fd();
+    if (fd < 0) {
+      return -1;
+    }
+    fd_set writable;
+    FD_ZERO(&writable);
+    FD_SET(fd, &writable);
+    timeval wait{0, kSelectWaitUs};
+    const int ready = select(fd + 1, nullptr, &writable, nullptr, &wait);
+    if (ready < 0) {
+      return -1;
+    }
+    if (ready == 0) {
+      return 0;
+    }
+    const int sent = send(fd, data, len, MSG_DONTWAIT);
+    if (sent > 0) {
+      return sent;
+    }
+    return (sent < 0 && errno == EAGAIN) ? 0 : -1;
+  }
+  uint32_t nowMs() override { return millis(); }
+  void tick() override { services::ota::feedLoopWdtIfArmed(); }
+
+ private:
+  static constexpr long kSelectWaitUs = 100000;
+  WiFiClient client_;
+};
+
+/**
  * GET /screenshot.bmp: the radar frame on the panel right now, streamed from the frame sprite a
  * row at a time (nothing is copied or kept). This runs inside loop() via s_wm.process(), so the
  * sprite cannot change mid-send; the redraw is simply paused until the send ends. The whole
@@ -433,23 +475,22 @@ void handleScreenshotRoute() {
   s_wm.server->sendHeader("Content-Disposition", "inline; filename=radar.bmp");
   s_wm.server->send(200, "image/bmp", "");
 
-  WiFiClient client = s_wm.server->client();
+  ScreenshotSink sink(s_wm.server->client());
   uint8_t header[bmp_writer::kHeaderSize];
   const size_t header_len = bmp_writer::writeHeader(header, sizeof(header), kDim, kDim);
-  const unsigned long start = millis();
-  bool ok = client.write(header, header_len) == header_len;
+  const uint32_t start = millis();
+  using bmp_writer::StreamResult;
+  StreamResult result = bmp_writer::streamBytes(sink, header, header_len, start, config::kScreenshotDeadlineMs);
   uint16_t row = 0;
-  for (; ok && row < kDim; ++row) {
-    ok = client.write(frame + static_cast<size_t>(bmp_writer::sourceRow(row, kDim)) * kDim, kDim) == kDim;
-    services::ota::feedLoopWdtIfArmed();
-    if (ok && bmp_writer::deadlineExpired(start, millis(), config::kScreenshotDeadlineMs)) {
-      ok = false;
-    }
+  for (; result == StreamResult::Done && row < kDim; ++row) {
+    const uint8_t* src = frame + static_cast<size_t>(bmp_writer::sourceRow(row, kDim)) * kDim;
+    result = bmp_writer::streamBytes(sink, src, kDim, start, config::kScreenshotDeadlineMs);
   }
-  if (!ok) {
-    Serial.printf("screenshot: transfer aborted at row %u after %lu ms\n", static_cast<unsigned>(row),
-                  millis() - start);
-    client.stop();
+  if (result != StreamResult::Done) {
+    Serial.printf("screenshot: transfer %s at row %u after %lu ms\n",
+                  result == StreamResult::Timeout ? "timed out" : "failed", static_cast<unsigned>(row),
+                  static_cast<unsigned long>(millis() - start));
+    sink.client().stop();
   }
 }
 
