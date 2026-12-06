@@ -366,6 +366,7 @@ void handleInfoRoute() {
   page += services::portal::kPortalHeadHtml;
   page += "<body><div class=\"wrap\"><h2>Plane Radar</h2>";
   page += sections;
+  page += "<form method=\"get\" action=\"/screenshot.bmp\" target=\"_blank\"><button>Screenshot</button></form>";
   setup_link::makeToken(esp_random(), s_reset_token);
   page +=
       "<form method=\"post\" action=\"/reset-wifi\" onsubmit=\"return confirm('Reset Wi-Fi, "
