@@ -21,6 +21,7 @@
 #include "config.h"
 #include "bmp_writer/bmp_writer.h"
 #include "hardware/boot_button.h"
+#include "hardware/tcp_abort.h"
 #include "info_page/info_page.h"
 #include "services/crash_log.h"
 #include "services/ota_service.h"
@@ -491,6 +492,7 @@ void handleScreenshotRoute() {
     Serial.printf("screenshot: transfer %s at row %u after %lu ms\n",
                   result == StreamResult::Timeout ? "timed out" : "failed", static_cast<unsigned>(row),
                   static_cast<unsigned long>(millis() - start));
+    tcpAbortConnection(sink.client().fd());  // stop() alone would keep the unsent data queued
     sink.client().stop();
   }
 }

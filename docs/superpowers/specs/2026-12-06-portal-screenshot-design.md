@@ -47,6 +47,8 @@ of the device. A **Screenshot** button on `/info` returns the current radar fram
 - **Route** `GET /screenshot.bmp`, registered in `registerPortalRoutes` (`wifi_setup.cpp:407`),
   handler glue kept thin in `src/`. Sends fixed `Content-Length`, writes in small chunks
   (one row, 240 B) through a non-blocking sink (`bmp_writer::streamBytes`; `WiFiClient::write` can block ~10 s on a silent peer, past the 5 s loop watchdog), feeds the loop watchdog on every pass, aborts past a 8 s deadline (3 s truncated images during boot-time weather fetches).
+  A transfer that does not finish is reset with `tcp_abort` (`src/hardware/tcp_abort.cpp`): a plain
+  close keeps the unsent data queued, which starved TLS of memory (`SO_LINGER` is compiled out).
 - **Refusals (HTTP 503 + short text):** sprite not allocated; radar not the active screen; OTA
   check running (`services::ota::checkRunning()`); free heap or largest free block under a
   floor.
