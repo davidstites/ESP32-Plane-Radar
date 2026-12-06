@@ -75,6 +75,9 @@ const char* refusalMessage(Refusal r) {
 bool deadlineExpired(uint32_t startMs, uint32_t nowMs, uint32_t limitMs) { return (nowMs - startMs) > limitMs; }
 
 StreamResult streamBytes(StreamSink& sink, const uint8_t* data, size_t len, uint32_t startMs, uint32_t limitMs) {
+  // Checked on entry as well, so a caller sending row by row cannot dodge the shared deadline
+  // by finishing each row in a single pass.
+  if (len > 0 && deadlineExpired(startMs, sink.nowMs(), limitMs)) return StreamResult::Timeout;
   size_t sent = 0;
   while (sent < len) {
     sink.tick();

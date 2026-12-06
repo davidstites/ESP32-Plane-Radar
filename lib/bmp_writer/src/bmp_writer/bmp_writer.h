@@ -54,7 +54,7 @@ enum class StreamResult : uint8_t { Done, Failed, Timeout };
 /**
  * Pushes len bytes through the sink, one non-blocking pass at a time. Gives up with Timeout once
  * more than limitMs has passed since startMs without finishing, and with Failed on a sink error.
- * Finishing wins over an expired deadline on the pass that completes.
+ * The deadline is also checked on entry, so repeated calls sharing one startMs stay bounded.
  */
 StreamResult streamBytes(StreamSink& sink, const uint8_t* data, size_t len, uint32_t startMs, uint32_t limitMs);
 

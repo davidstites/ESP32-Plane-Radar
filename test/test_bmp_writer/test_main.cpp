@@ -186,12 +186,29 @@ TEST(Stream, DeadlineIsMeasuredFromStartAcrossMillisWrap) {
   EXPECT_EQ(StreamResult::Timeout, streamBytes(s, data, sizeof(data), 0xFFFFFF00u, 1000));
 }
 
-TEST(Stream, CompletionWinsOverAnExpiredDeadlineOnTheLastPass) {
+TEST(Stream, ExpiredDeadlineAtEntryTimesOutWithoutWriting) {
   FakeSink s;
   s.script = {10};
-  s.now = 9000;  // already past the limit when the pass starts
+  s.now = 9000;  // already past the limit when the call starts
   uint8_t data[10] = {};
-  EXPECT_EQ(StreamResult::Done, streamBytes(s, data, sizeof(data), 0, 8000));
+  EXPECT_EQ(StreamResult::Timeout, streamBytes(s, data, sizeof(data), 0, 8000));
+  EXPECT_EQ(0u, s.written);
+}
+
+TEST(Stream, RowByRowCallsCannotBypassTheDeadline) {
+  // Each call finishes in one pass, but the shared start time still bounds the whole transfer.
+  FakeSink s;
+  s.script = {10};
+  s.stepMs = 100;
+  uint8_t row[10] = {};
+  int done_calls = 0;
+  StreamResult last = StreamResult::Done;
+  for (int i = 0; i < 100 && last == StreamResult::Done; ++i) {
+    last = streamBytes(s, row, sizeof(row), 0, 500);
+    if (last == StreamResult::Done) ++done_calls;
+  }
+  EXPECT_EQ(StreamResult::Timeout, last);
+  EXPECT_LT(done_calls, 100);
 }
 
 int main(int argc, char** argv) {
