@@ -468,6 +468,7 @@ void handleScreenshotRoute() {
       bmp_writer::checkRequest(frame != nullptr, services::ota::checkRunning(), heap_free, largest,
                                config::kScreenshotMinFreeHeap, config::kScreenshotMinLargestBlock);
   if (refusal != bmp_writer::Refusal::None) {
+    Serial.printf("screenshot: refused: %s\n", bmp_writer::refusalMessage(refusal));
     s_wm.server->send(503, "text/plain", bmp_writer::refusalMessage(refusal));
     return;
   }
