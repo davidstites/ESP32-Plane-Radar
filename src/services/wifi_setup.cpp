@@ -421,8 +421,8 @@ class ScreenshotSink : public bmp_writer::StreamSink {
 
   int tryWrite(const uint8_t* data, size_t len) override {
     const int fd = client_.fd();
-    if (fd < 0) {
-      return -1;
+    if (fd < 0 || services::ota::checkRunning()) {
+      return -1;  // a connection error, or an OTA check started: give the TLS handshake its heap
     }
     fd_set writable;
     FD_ZERO(&writable);
@@ -457,6 +457,7 @@ class ScreenshotSink : public bmp_writer::StreamSink {
  */
 void handleScreenshotRoute() {
   constexpr uint16_t kDim = ui::radar::kSize;
+  static_assert(kDim % 4 == 0, "BMP rows are padded to 4 bytes; the handler writes unpadded rows");
   const uint8_t* frame = ui::radarFrameBuffer();
   const uint32_t heap_free = ESP.getFreeHeap();
   const uint32_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);

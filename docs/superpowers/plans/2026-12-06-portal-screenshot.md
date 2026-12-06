@@ -96,7 +96,7 @@
   2. Else send headers by hand: `Content-Type: image/bmp`, `Content-Length: bmp_writer::totalSize(240,240)`, `Content-Disposition: inline; filename=radar.bmp`, `Cache-Control: no-store` (use `setContentLength` + `send(200, "image/bmp", "")` or the library equivalent that avoids chunked encoding).
   3. Write the 1,078-byte header from a local array, then for each output row `i`, write 240 bytes from `buf + bmp_writer::sourceRow(i, 240) * 240`. After each chunk call `feedLoopWdtIfArmed()`; stop (and `s_wm.server->client().stop()`) if a write returns short or `deadlineExpired(start, millis(), kScreenshotDeadlineMs)`.
   4. Capture `buf` once at the start; do not call back into drawing during the send.
-- [ ] **Step 2: Pick floors by measurement.** Log free heap and largest block at the start of the handler on the real board during an ADS-B fetch; set `kScreenshotMinFreeHeap`/`kScreenshotMinLargestBlock` (spec: TLS needs a 32-49 KB contiguous block, lowest-ever free heap ~38-42 KB) so a request never takes the largest block below the TLS requirement. Record the measured numbers in the commit message.
+- [ ] **Step 2: Pick floors by measurement.** Log free heap and largest block at the start of the handler on the real board during an ADS-B fetch; set `kScreenshotMinFreeHeap`/`kScreenshotMinLargestBlock` (spec: TLS needs a 32-49 KB contiguous block, lowest-ever free heap ~38-42 KB) as a sanity check against a starved heap (measured steady-state largest block was 22-26 KB, already below the TLS requirement, so the floors cannot guarantee TLS headroom). Record the measured numbers in the commit message.
 - [ ] **Step 3: Build** `pio run -e supermini`; zero warnings.
 - [ ] **Step 4: Hardware check** (flash per memory: `--upload-port /dev/cu.usbmodem101`; confirm the running build first, since OTA can overwrite a dev flash). With `curl -o /tmp/r.bmp http://plane-radar.local/screenshot.bmp`: file is exactly 58,678 bytes and opens as the radar; repeat 20x, heap stays flat; request while the QR screen shows returns 503; kill `curl` mid-transfer, display and ADS-B keep running; time the freeze and note it.
 - [ ] **Step 5: Commit** ("Add GET /screenshot.bmp streaming the live radar frame").
@@ -107,7 +107,7 @@
 - Modify: `src/services/wifi_setup.cpp` (`handleInfoRoute` page assembly, near `:365-370`)
 - Modify: `README.md` (portal routes section)
 
-- [ ] **Step 1: Add** a Screenshot link/button to the `/info` page (an `<a href="/screenshot.bmp">` styled as the existing buttons; reuse classes from `include/services/portal_style.h`; respect the 3 KB `kPortalHeadHtml` budget, so add no new CSS if an existing class fits).
+- [ ] **Step 1: Add** a Screenshot link/button to the `/info` page (accepted deviation: built as a GET `<form>` with a `<button>`, not an `<a>`, to reuse the existing `button` style with no new CSS) (an `<a href="/screenshot.bmp">` styled as the existing buttons; reuse classes from `include/services/portal_style.h`; respect the 3 KB `kPortalHeadHtml` budget, so add no new CSS if an existing class fits).
 - [ ] **Step 2: Document** the route, the 503 cases, and the brief display freeze in `README.md`.
 - [ ] **Step 3: Build** `pio run -e supermini` and run `pio test -e native` + `scripts/coverage.sh` (still 100%).
 - [ ] **Step 4: Hardware check:** open `/info` in a browser, click Screenshot, image shows the radar; the nav bar still renders.

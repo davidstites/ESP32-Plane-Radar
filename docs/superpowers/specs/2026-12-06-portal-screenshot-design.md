@@ -55,7 +55,8 @@ of the device. A **Screenshot** button on `/info` returns the current radar fram
 
 ## Left to the builder
 - Heap floor values: set from a measured run on the board (free heap and largest block with the
-  sprite allocated, during an ADS-B fetch).
+  sprite allocated, during an ADS-B fetch). They are a sanity check, not TLS protection: measured
+  steady-state largest block is 22-26 KB, already below the 32-49 KB a handshake wants.
 - Exact deadline and chunk size; verify the sprite's byte layout matches RGB332 so colours are
   correct; how the radar-is-active check is exposed.
 - Whether a single stalled `WiFiClient::write` is bounded by the socket timeout (unverified);
