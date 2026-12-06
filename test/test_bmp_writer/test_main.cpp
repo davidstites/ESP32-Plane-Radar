@@ -1,0 +1,114 @@
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <cstring>
+
+#include "bmp_writer/bmp_writer.h"
+
+using namespace bmp_writer;
+
+namespace {
+uint32_t u32(const uint8_t* b, size_t o) {
+  return b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (static_cast<uint32_t>(b[o + 3]) << 24);
+}
+uint16_t u16(const uint8_t* b, size_t o) { return static_cast<uint16_t>(b[o] | (b[o + 1] << 8)); }
+
+constexpr uint32_t kMinFree = 40000;
+constexpr uint32_t kMinLargest = 50000;
+}  // namespace
+
+TEST(BmpHeader, Layout240) {
+  uint8_t buf[kHeaderSize];
+  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 240, 240));
+  EXPECT_EQ('B', buf[0]);
+  EXPECT_EQ('M', buf[1]);
+  EXPECT_EQ(58678u, u32(buf, 2));
+  EXPECT_EQ(1078u, u32(buf, 10));
+  EXPECT_EQ(40u, u32(buf, 14));
+  EXPECT_EQ(240u, u32(buf, 18));
+  EXPECT_EQ(240u, u32(buf, 22));  // positive height = bottom-up rows
+  EXPECT_EQ(1u, u16(buf, 26));
+  EXPECT_EQ(8u, u16(buf, 28));
+  EXPECT_EQ(0u, u32(buf, 30));
+  EXPECT_EQ(57600u, u32(buf, 34));
+  EXPECT_EQ(256u, u32(buf, 46));
+}
+
+TEST(BmpHeader, TooSmallBufferWritesNothing) {
+  uint8_t buf[kHeaderSize];
+  std::memset(buf, 0xAB, sizeof(buf));
+  EXPECT_EQ(0u, writeHeader(buf, kHeaderSize - 1, 240, 240));
+  EXPECT_EQ(0xAB, buf[0]);
+  EXPECT_EQ(0xAB, buf[kHeaderSize - 1]);
+}
+
+TEST(BmpPalette, Rgb332Expansion) {
+  uint8_t buf[kHeaderSize];
+  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 240, 240));
+  auto entry = [&](unsigned idx, uint8_t b, uint8_t g, uint8_t r) {
+    const uint8_t* p = buf + 54 + 4 * idx;
+    EXPECT_EQ(b, p[0]) << "index " << idx;
+    EXPECT_EQ(g, p[1]) << "index " << idx;
+    EXPECT_EQ(r, p[2]) << "index " << idx;
+    EXPECT_EQ(0, p[3]) << "index " << idx;
+  };
+  entry(0x00, 0x00, 0x00, 0x00);
+  entry(0xFF, 0xFF, 0xFF, 0xFF);
+  entry(0xE0, 0x00, 0x00, 0xFF);  // pure red
+  entry(0x1C, 0x00, 0xFF, 0x00);  // pure green
+  entry(0x03, 0xFF, 0x00, 0x00);  // pure blue
+}
+
+TEST(BmpSize, PadsRowsToFour) {
+  EXPECT_EQ(12u, rowStride(10));
+  EXPECT_EQ(240u, rowStride(240));
+  EXPECT_EQ(1078u + 24u, totalSize(10, 2));
+}
+
+TEST(BmpHeader, PaddedWidthFileAndImageSize) {
+  uint8_t buf[kHeaderSize];
+  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 10, 2));
+  EXPECT_EQ(1078u + 24u, u32(buf, 2));
+  EXPECT_EQ(24u, u32(buf, 34));
+}
+
+TEST(BmpRows, BottomUp) {
+  EXPECT_EQ(239u, sourceRow(0, 240));
+  EXPECT_EQ(0u, sourceRow(239, 240));
+}
+
+TEST(Guard, EachRefusalAlone) {
+  EXPECT_EQ(Refusal::None, checkRequest(true, false, kMinFree, kMinLargest, kMinFree, kMinLargest));
+  EXPECT_EQ(Refusal::NoFrame, checkRequest(false, false, 99999, 99999, kMinFree, kMinLargest));
+  EXPECT_EQ(Refusal::OtaRunning, checkRequest(true, true, 99999, 99999, kMinFree, kMinLargest));
+  EXPECT_EQ(Refusal::LowHeap, checkRequest(true, false, kMinFree - 1, 99999, kMinFree, kMinLargest));
+  EXPECT_EQ(Refusal::LowHeap, checkRequest(true, false, 99999, kMinLargest - 1, kMinFree, kMinLargest));
+}
+
+TEST(Guard, PrecedenceNoFrameThenOtaThenHeap) {
+  EXPECT_EQ(Refusal::NoFrame, checkRequest(false, true, 0, 0, kMinFree, kMinLargest));
+  EXPECT_EQ(Refusal::OtaRunning, checkRequest(true, true, 0, 0, kMinFree, kMinLargest));
+}
+
+TEST(Guard, Messages) {
+  EXPECT_EQ(nullptr, refusalMessage(Refusal::None));
+  for (Refusal r : {Refusal::NoFrame, Refusal::OtaRunning, Refusal::LowHeap}) {
+    ASSERT_NE(nullptr, refusalMessage(r));
+    EXPECT_GT(std::strlen(refusalMessage(r)), 0u);
+  }
+}
+
+TEST(Deadline, Boundary) {
+  EXPECT_FALSE(deadlineExpired(1000, 4000, 3000));
+  EXPECT_TRUE(deadlineExpired(1000, 4001, 3000));
+}
+
+TEST(Deadline, SurvivesMillisWrap) {
+  EXPECT_FALSE(deadlineExpired(0xFFFFFF00u, 0x100u, 1000));
+  EXPECT_TRUE(deadlineExpired(0xFFFFFF00u, 0x100u, 100));
+}
+
+int main(int argc, char** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}
