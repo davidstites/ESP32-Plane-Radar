@@ -57,6 +57,8 @@ int s_scale_label_h = 0;
 lgfx::LovyanGFX* s_draw = &tft;
 LGFX_Sprite s_frame(&tft);
 bool s_frame_ready = false;
+// True only while the panel shows a complete frame pushed from s_frame (see radarFrameBuffer()).
+bool s_frame_current = false;
 
 class DrawScope {
  public:
@@ -676,6 +678,7 @@ void renderFrame() {
     drawAircraft();
   }
   s_frame.pushSprite(0, 0);
+  s_frame_current = true;
   tft.setTextDatum(textdatum_t::top_left);
 }
 
@@ -691,11 +694,21 @@ void radarDisplayDraw() {
   }
 
   // Fallback when the sprite can't be allocated: draw straight to the panel.
+  s_frame_current = false;
   const DrawScope scope(tft);
   drawStaticGrid(tft);
   drawAircraft();
   tft.setTextDatum(textdatum_t::top_left);
 }
+
+const uint8_t* radarFrameBuffer() {
+  if (!s_frame_ready || !s_frame_current) {
+    return nullptr;
+  }
+  return static_cast<const uint8_t*>(s_frame.getBuffer());
+}
+
+void radarFrameInvalidate() { s_frame_current = false; }
 
 void radarDisplayRefreshAircraft() {
   initPalette();

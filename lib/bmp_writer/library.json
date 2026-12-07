@@ -1,0 +1,7 @@
+{
+  "name": "bmp_writer",
+  "version": "1.0.0",
+  "description": "Arduino-free 8-bit BMP header/palette builder and screenshot request guard",
+  "platforms": "*",
+  "frameworks": "*"
+}

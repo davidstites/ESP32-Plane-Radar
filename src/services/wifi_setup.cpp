@@ -7,6 +7,9 @@
 #include <cstring>
 
 #include <Preferences.h>
+#include <cerrno>
+#include <esp_heap_caps.h>
+#include <lwip/sockets.h>
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
@@ -16,7 +19,9 @@
 #endif
 
 #include "config.h"
+#include "bmp_writer/bmp_writer.h"
 #include "hardware/boot_button.h"
+#include "hardware/tcp_connection.h"
 #include "info_page/info_page.h"
 #include "services/crash_log.h"
 #include "services/ota_service.h"
@@ -24,7 +29,9 @@
 #include "services/radar_location.h"
 #include "services/setup_session.h"
 #include "setup_link/setup_link.h"
+#include "ui/radar_display.h"
 #include "ui/radar_range.h"
+#include "ui/radar_theme.h"
 #include "ui/status_screens.h"
 
 namespace {
@@ -362,6 +369,7 @@ void handleInfoRoute() {
   page += services::portal::kPortalHeadHtml;
   page += "<body><div class=\"wrap\"><h2>Plane Radar</h2>";
   page += sections;
+  page += "<form method=\"get\" action=\"/screenshot.bmp\" target=\"_blank\"><button>Screenshot</button></form>";
   setup_link::makeToken(esp_random(), s_reset_token);
   page +=
       "<form method=\"post\" action=\"/reset-wifi\" onsubmit=\"return confirm('Reset Wi-Fi, "
@@ -402,12 +410,119 @@ void handleResetWifiRoute() {
  * - /restart, /erase, /exit and /close are unauthenticated GETs that reboot, wipe the Wi-Fi
  *   config, or leave the portal. The reset button on /info replaces /erase.
  */
+/**
+ * Non-blocking socket writer for the screenshot. WiFiClient::write() can block ~10 s on a silent
+ * peer (10 retries x 1 s select, restarted whenever any bytes go out), which would outlast the 5 s
+ * loop watchdog on an unconfirmed OTA build. Each call here waits at most kSelectWaitUs.
+ */
+class ScreenshotSink : public bmp_writer::StreamSink {
+ public:
+  explicit ScreenshotSink(WiFiClient client) : client_(client) {}
+  WiFiClient& client() { return client_; }
+
+  int tryWrite(const uint8_t* data, size_t len) override {
+    const int fd = client_.fd();
+    if (fd < 0 || services::ota::checkRunning()) {
+      return -1;  // a connection error, or an OTA check started: give the TLS handshake its heap
+    }
+    fd_set writable;
+    FD_ZERO(&writable);
+    FD_SET(fd, &writable);
+    timeval wait{0, kSelectWaitUs};
+    const int ready = select(fd + 1, nullptr, &writable, nullptr, &wait);
+    if (ready < 0) {
+      return -1;
+    }
+    if (ready == 0) {
+      return 0;
+    }
+    const int sent = send(fd, data, len, MSG_DONTWAIT);
+    if (sent > 0) {
+      return sent;
+    }
+    return (sent < 0 && errno == EAGAIN) ? 0 : -1;
+  }
+  int pendingBytes() override {
+    const int fd = client_.fd();
+    if (fd < 0 || services::ota::checkRunning()) {
+      return -1;  // same rule as tryWrite()
+    }
+    const int unacked = tcpUnackedBytes(fd);
+    if (unacked > 0) {
+      delay(kDrainWaitMs);
+    }
+    return unacked;
+  }
+  uint32_t nowMs() override { return millis(); }
+  void tick() override { services::ota::feedLoopWdtIfArmed(); }
+
+ private:
+  static constexpr long kSelectWaitUs = 100000;
+  static constexpr uint32_t kDrainWaitMs = 10;
+  WiFiClient client_;
+};
+
+/**
+ * GET /screenshot.bmp: the radar frame on the panel right now, streamed from the frame sprite a
+ * row at a time (nothing is copied or kept). This runs inside loop() via s_wm.process(), so the
+ * sprite cannot change mid-send; the redraw is simply paused until the send ends. The whole
+ * image goes out in this one call: spreading it over loop passes would tear it.
+ */
+void handleScreenshotRoute() {
+  constexpr uint16_t kDim = ui::radar::kSize;
+  static_assert(kDim % 4 == 0, "BMP rows are padded to 4 bytes; the handler writes unpadded rows");
+  const uint8_t* frame = ui::radarFrameBuffer();
+  const uint32_t heap_free = ESP.getFreeHeap();
+  const uint32_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  Serial.printf("screenshot: heap free %u, largest block %u\n", static_cast<unsigned>(heap_free),
+                static_cast<unsigned>(largest));
+  const bmp_writer::Refusal refusal =
+      bmp_writer::checkRequest(frame != nullptr, services::ota::checkRunning(), heap_free, largest,
+                               config::kScreenshotMinFreeHeap, config::kScreenshotMinLargestBlock);
+  if (refusal != bmp_writer::Refusal::None) {
+    Serial.printf("screenshot: refused: %s\n", bmp_writer::refusalMessage(refusal));
+    s_wm.server->send(503, "text/plain", bmp_writer::refusalMessage(refusal));
+    return;
+  }
+
+  s_wm.server->setContentLength(bmp_writer::totalSize(kDim, kDim));
+  s_wm.server->sendHeader("Cache-Control", "no-store");
+  s_wm.server->sendHeader("Content-Disposition", "inline; filename=radar.bmp");
+  s_wm.server->send(200, "image/bmp", "");
+
+  ScreenshotSink sink(s_wm.server->client());
+  uint8_t header[bmp_writer::kHeaderSize];
+  const size_t header_len = bmp_writer::writeHeader(header, sizeof(header), kDim, kDim, config::kDisplayRgbOrder);
+  const uint32_t start = millis();
+  using bmp_writer::StreamResult;
+  StreamResult result = bmp_writer::streamBytes(sink, header, header_len, start, config::kScreenshotDeadlineMs);
+  uint16_t row = 0;
+  for (; result == StreamResult::Done && row < kDim; ++row) {
+    const uint8_t* src = frame + static_cast<size_t>(bmp_writer::sourceRow(row, kDim)) * kDim;
+    result = bmp_writer::streamBytes(sink, src, kDim, start, config::kScreenshotDeadlineMs);
+  }
+  if (result == StreamResult::Done) {
+    result = bmp_writer::awaitDrain(sink, start, config::kScreenshotDeadlineMs);
+  }
+  if (result == StreamResult::Done) {
+    Serial.printf("screenshot: sent and acknowledged in %lu ms\n",
+                  static_cast<unsigned long>(millis() - start));
+  } else {
+    Serial.printf("screenshot: transfer %s at row %u after %lu ms\n",
+                  result == StreamResult::Timeout ? "timed out" : "failed", static_cast<unsigned>(row),
+                  static_cast<unsigned long>(millis() - start));
+    tcpAbortConnection(sink.client().fd());  // stop() alone would keep the unsent data queued
+    sink.client().stop();
+  }
+}
+
 void handleRouteGone() { s_wm.server->send(404, "text/plain", "not found"); }
 
 void registerPortalRoutes() {
   s_wm.server->on("/location", HTTP_GET, handleLocationRoute);
   s_wm.server->on("/api/crash-log", HTTP_GET, handleCrashLogRoute);
   s_wm.server->on("/info", HTTP_GET, handleInfoRoute);
+  s_wm.server->on("/screenshot.bmp", HTTP_GET, handleScreenshotRoute);
   s_wm.server->on("/reset-wifi", HTTP_POST, handleResetWifiRoute);
   for (const char* uri : {"/update", "/u", "/restart", "/erase", "/exit", "/close"}) {
     s_wm.server->on(uri, handleRouteGone);
