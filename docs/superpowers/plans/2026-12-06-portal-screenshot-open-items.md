@@ -121,11 +121,17 @@ No reset; 0 failed ADS-B fetches in 94 polls; requests during a check logged `re
   - No refusal in 6 trials: say the cause was not reproduced. Task 1's log line will name it next time.
 - [ ] **Step 3:** Record results in this file; commit.
 
+**Results (2026-12-06): not reproduced.** 1 fresh flash + 5 resets, 20 requests from the first HTTP answer and 20 more 60 s later: 240 x `200 58678`, no refusals or stalls, median 0.52 s, worst 1.68 s. A first attempt was discarded: the Mac slept under `caffeinate -i` and OTA replaced the build mid-trial (`-s -i` fixed it).
+
+Open risk: the 16,000 B largest-block floor assumed a steady state of 22-26 KB. Measured here: 16,372-28,660 B, steady within a boot; 15,860 B was seen in Task 4's boots (probe build) and caused two refusals. It is the likely cause of the original refusals, but that is not shown. Floor unchanged.
+
 ### Task 6: Independent review of the lwIP code
 
 - [ ] **Step 1:** Dispatch one fresh reviewer on the most capable model over `69fc132..HEAD`, with this plan's Review Focus. Ask it to check against the framework source: pcb lifetime around `tcp_abort`, which lists a live connection can be in, `tcpip_api_call` use without core locking, IPv4 matching, and the socket's state when `close()` follows.
 - [ ] **Step 2:** Fix Critical and Important findings in one pass (failing test first where host-testable, otherwise a named board check); list Minor ones for David.
 - [ ] **Step 3:** If code changed, repeat Task 2 Step 6 and Task 3 Step 4.
+
+**Results (2026-12-06):** reviewed by one fresh Opus 5.5 reviewer (Fable needs paid credits). 0 Critical, 0 Important; no code change, so Step 3 does not apply. lwIP's `.c` sources are not installed, so its internal behaviour is inferred from upstream 2.1. Minor, not fixed: a client at about 6.6-7.3 KB/s now gets a truncated image where `close()` used to deliver the tail; a delivered image can log `failed at row 240` if the client resets; the connection match ignores the local address.
 
 ### Task 7: Update the record
 
