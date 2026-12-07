@@ -41,7 +41,6 @@ bool deadlineExpired(uint32_t startMs, uint32_t nowMs, uint32_t limitMs);
  */
 class StreamSink {
  public:
-  virtual ~StreamSink() = default;
   /** Bytes accepted now (> 0), 0 if the peer was not ready, < 0 if the connection failed. */
   virtual int tryWrite(const uint8_t* data, size_t len) = 0;
   /**
@@ -52,6 +51,10 @@ class StreamSink {
   virtual uint32_t nowMs() = 0;
   /** Called at the start of every pass, including stalled ones (feeds the loop watchdog). */
   virtual void tick() = 0;
+
+ protected:
+  // Never deleted through the interface (the pump only holds references).
+  ~StreamSink() = default;
 };
 
 enum class StreamResult : uint8_t { Done, Failed, Timeout };
