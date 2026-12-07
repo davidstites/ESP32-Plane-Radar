@@ -152,3 +152,5 @@ Floor then lowered to 12,000 B (requested by David). Checked with a temporary bu
 
 - [ ] **Step 1:** Update the spec's route bullet (drain, then reset) and the PR #60 description: each item as proven, with its numbers, or still open, with why.
 - [ ] **Step 2:** `pio test -e native` and `pio run -e supermini` once more; push; flash a clean build.
+
+**Results (2026-12-06):** 492/492 host tests, `lib/` 100%, build clean; spec and PR #60 updated.
