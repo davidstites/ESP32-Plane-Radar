@@ -97,6 +97,18 @@ If `sudo` is not available, stop and say the item stays unproven; the never-read
 - [ ] **Step 4:** If a check fails with `fetch_failed`, run 5 control boots with no client and report both rates; do not call it fixed or broken from one run.
 - [ ] **Step 5:** Revert; flash a clean build; record the lines in this file; commit.
 
+**Results (2026-12-06): proven.** Test build 999999, first check at 45 s, 5 boots with a never-reading client.
+
+| Boot | Transfer cut by the check | Check result |
+|---|---|---|
+| 1 | `failed at row 152 after 7839 ms` | `server_rollback (build 9)` |
+| 2 | `failed at row 152 after 7699 ms` | `not_modified` |
+| 3 | `failed at row 152 after 7852 ms` | `not_modified` |
+| 4 | `failed at row 152 after 6638 ms` | `not_modified` |
+| 5 | none (check started between two clients) | `not_modified` |
+
+No reset; 0 failed ADS-B fetches in 94 polls; requests during a check logged `refused: update in progress`. `server_rollback`, not `already_current`, is correct for a build newer than the published one. Boot 4 also logged two `low memory` refusals later on, at a largest block of 15,860 B (floor 16,000): see Task 5.
+
 ### Task 5: Find the cause of the refusals right after boot
 
 **Files:** scratchpad `boot503.sh`.
