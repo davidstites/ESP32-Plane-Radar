@@ -87,6 +87,19 @@
 
 If `sudo` is not available, stop and say the item stays unproven; the never-reading-socket test is not a substitute.
 
+**Results (2026-12-06): proven, with one limit.** David ran the `pf` script: six clients, then 150 s of hold, per image. Control = reset removed, 16,000 B floor; fix = reset in, 12,000 B floor.
+
+| | Control | With the reset |
+|---|---|---|
+| Failed ADS-B fetches (`-32512 SSL - Memory allocation failed`) | **37 of 54** | 1 of 50 |
+| Free heap after a forced reconnect, at the end | 64,696 B (stuck) | 98,324 B (idle 99,888 B) |
+| Seven requests after the first client | 7 x `200` | 7 x `200` |
+| Refusals | one `low memory` | none |
+
+Dropped-packet counters were above 0 in both runs, so packets really were lost. The control kept sending to earlier clients during the hold; with the reset only the last client, still inside its 8 s, had any.
+
+The one failure with the reset happened while the first client's transfer was still in flight (before its timeout line), right after the probe forced a reconnect; the next fetch succeeded. A follow-up with 36 stalled (not vanished) transfers and 13 forced reconnects had 0 failures in 79 polls, so that cause is likely but not reproduced. The reset frees memory at 8 s; it cannot help a reconnect attempted before then.
+
 ### Task 4: Prove the abort when an OTA check starts
 
 **Files:** temporary: `include/config.h` (`kOtaFirstCheckMs` = 45 s), heap probe. Scratchpad: `ota_overlap.sh`.
