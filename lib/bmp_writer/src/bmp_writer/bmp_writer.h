@@ -16,9 +16,11 @@ size_t totalSize(uint16_t width, uint16_t height);
 
 /**
  * Writes the header of a bottom-up 8-bit BMP whose palette maps RGB332 indices to colour.
+ * swapRedBlue: set for a panel that shows red and blue swapped, so the file matches the screen
+ * rather than the frame buffer.
  * Returns kHeaderSize, or 0 (and writes nothing) when cap < kHeaderSize.
  */
-size_t writeHeader(uint8_t* out, size_t cap, uint16_t width, uint16_t height);
+size_t writeHeader(uint8_t* out, size_t cap, uint16_t width, uint16_t height, bool swapRedBlue);
 
 /** Source (top-down) row to emit as the Nth BMP row, since BMP rows run bottom-up. */
 uint16_t sourceRow(uint16_t outRow, uint16_t height);

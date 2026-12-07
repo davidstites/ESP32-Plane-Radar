@@ -20,7 +20,7 @@ constexpr uint32_t kMinLargest = 50000;
 
 TEST(BmpHeader, Layout240) {
   uint8_t buf[kHeaderSize];
-  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 240, 240));
+  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 240, 240, false));
   EXPECT_EQ('B', buf[0]);
   EXPECT_EQ('M', buf[1]);
   EXPECT_EQ(58678u, u32(buf, 2));
@@ -38,14 +38,14 @@ TEST(BmpHeader, Layout240) {
 TEST(BmpHeader, TooSmallBufferWritesNothing) {
   uint8_t buf[kHeaderSize];
   std::memset(buf, 0xAB, sizeof(buf));
-  EXPECT_EQ(0u, writeHeader(buf, kHeaderSize - 1, 240, 240));
+  EXPECT_EQ(0u, writeHeader(buf, kHeaderSize - 1, 240, 240, false));
   EXPECT_EQ(0xAB, buf[0]);
   EXPECT_EQ(0xAB, buf[kHeaderSize - 1]);
 }
 
 TEST(BmpPalette, Rgb332Expansion) {
   uint8_t buf[kHeaderSize];
-  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 240, 240));
+  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 240, 240, false));
   auto entry = [&](unsigned idx, uint8_t b, uint8_t g, uint8_t r) {
     const uint8_t* p = buf + 54 + 4 * idx;
     EXPECT_EQ(b, p[0]) << "index " << idx;
@@ -60,6 +60,23 @@ TEST(BmpPalette, Rgb332Expansion) {
   entry(0x03, 0xFF, 0x00, 0x00);  // pure blue
 }
 
+// A panel that swaps red and blue shows a stored value mirrored, and the image must match the panel.
+TEST(BmpPalette, SwappedRedBlueMatchesWhatThePanelShows) {
+  uint8_t buf[kHeaderSize];
+  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 240, 240, true));
+  auto entry = [&](unsigned idx, uint8_t b, uint8_t g, uint8_t r) {
+    const uint8_t* p = buf + 54 + 4 * idx;
+    EXPECT_EQ(b, p[0]) << "index " << idx;
+    EXPECT_EQ(g, p[1]) << "index " << idx;
+    EXPECT_EQ(r, p[2]) << "index " << idx;
+    EXPECT_EQ(0, p[3]) << "index " << idx;
+  };
+  entry(0x03, 0x00, 0x00, 0xFF);  // stored blue (the aircraft) shows red
+  entry(0xE0, 0xFF, 0x00, 0x00);  // stored red shows blue
+  entry(0x1C, 0x00, 0xFF, 0x00);  // green is unaffected
+  entry(0xFF, 0xFF, 0xFF, 0xFF);
+}
+
 TEST(BmpSize, PadsRowsToFour) {
   EXPECT_EQ(12u, rowStride(10));
   EXPECT_EQ(240u, rowStride(240));
@@ -68,7 +85,7 @@ TEST(BmpSize, PadsRowsToFour) {
 
 TEST(BmpHeader, PaddedWidthFileAndImageSize) {
   uint8_t buf[kHeaderSize];
-  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 10, 2));
+  ASSERT_EQ(kHeaderSize, writeHeader(buf, sizeof(buf), 10, 2, false));
   EXPECT_EQ(1078u + 24u, u32(buf, 2));
   EXPECT_EQ(24u, u32(buf, 34));
 }

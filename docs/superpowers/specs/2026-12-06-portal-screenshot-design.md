@@ -43,7 +43,8 @@ of the device. A **Screenshot** button on `/info` returns the current radar fram
 ## Design
 - **`lib/bmp_writer`** (`library.json` + `src/bmp_writer/`): builds the 1,078-byte header
   (file header, DIB header, 256-entry palette from RGB332) and maps output row index to sprite
-  row (BMP is bottom-up). Total size 58,678 B. No Arduino dependencies.
+  row (BMP is bottom-up). Total size 58,678 B. The palette swaps red and blue when
+  `kDisplayRgbOrder` is set, so the file matches the screen, not the buffer. No Arduino dependencies.
 - **Route** `GET /screenshot.bmp`, registered in `registerPortalRoutes` (`wifi_setup.cpp:407`),
   handler glue kept thin in `src/`. Sends fixed `Content-Length`, writes in small chunks
   (one row, 240 B) through a non-blocking sink (`bmp_writer::streamBytes`; `WiFiClient::write` can block ~10 s on a silent peer, past the 5 s loop watchdog), feeds the loop watchdog on every pass, aborts past a 8 s deadline (3 s truncated images during boot-time weather fetches).

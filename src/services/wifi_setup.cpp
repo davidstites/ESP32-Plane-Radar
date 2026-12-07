@@ -492,7 +492,7 @@ void handleScreenshotRoute() {
 
   ScreenshotSink sink(s_wm.server->client());
   uint8_t header[bmp_writer::kHeaderSize];
-  const size_t header_len = bmp_writer::writeHeader(header, sizeof(header), kDim, kDim);
+  const size_t header_len = bmp_writer::writeHeader(header, sizeof(header), kDim, kDim, config::kDisplayRgbOrder);
   const uint32_t start = millis();
   using bmp_writer::StreamResult;
   StreamResult result = bmp_writer::streamBytes(sink, header, header_len, start, config::kScreenshotDeadlineMs);

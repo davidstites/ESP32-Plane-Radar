@@ -24,7 +24,7 @@ size_t rowStride(uint16_t width) { return (static_cast<size_t>(width) + 3) & ~st
 
 size_t totalSize(uint16_t width, uint16_t height) { return kHeaderSize + rowStride(width) * height; }
 
-size_t writeHeader(uint8_t* out, size_t cap, uint16_t width, uint16_t height) {
+size_t writeHeader(uint8_t* out, size_t cap, uint16_t width, uint16_t height, bool swapRedBlue) {
   if (cap < kHeaderSize) return 0;
   for (size_t i = 0; i < kHeaderSize; ++i) out[i] = 0;
 
@@ -45,9 +45,11 @@ size_t writeHeader(uint8_t* out, size_t cap, uint16_t width, uint16_t height) {
 
   uint8_t* pal = out + kFileHeaderSize + kDibHeaderSize;
   for (unsigned i = 0; i < kPaletteEntries; ++i) {
-    pal[4 * i + 0] = static_cast<uint8_t>((i & 0x03) * 255 / 3);         // blue, 2 bits
-    pal[4 * i + 1] = static_cast<uint8_t>(((i >> 2) & 0x07) * 255 / 7);  // green, 3 bits
-    pal[4 * i + 2] = static_cast<uint8_t>(((i >> 5) & 0x07) * 255 / 7);  // red, 3 bits
+    const uint8_t low = static_cast<uint8_t>((i & 0x03) * 255 / 3);          // stored blue, 2 bits
+    const uint8_t high = static_cast<uint8_t>(((i >> 5) & 0x07) * 255 / 7);  // stored red, 3 bits
+    pal[4 * i + 0] = swapRedBlue ? high : low;                               // blue
+    pal[4 * i + 1] = static_cast<uint8_t>(((i >> 2) & 0x07) * 255 / 7);      // green, 3 bits
+    pal[4 * i + 2] = swapRedBlue ? low : high;                               // red
   }
   return kHeaderSize;
 }
