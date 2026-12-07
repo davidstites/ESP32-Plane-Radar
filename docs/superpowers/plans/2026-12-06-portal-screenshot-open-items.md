@@ -125,6 +125,8 @@ No reset; 0 failed ADS-B fetches in 94 polls; requests during a check logged `re
 
 Open risk: the 16,000 B largest-block floor assumed a steady state of 22-26 KB. Measured here: 16,372-28,660 B, steady within a boot; 15,860 B was seen in Task 4's boots (probe build) and caused two refusals. It is the likely cause of the original refusals, but that is not shown. Floor unchanged.
 
+Floor then lowered to 12,000 B (requested by David). Checked with a temporary build that squeezed the largest block to 13,300-13,812 B for each request: 80 of 80 `200 58678`, no ADS-B errors or resets. Squeezed transfers were slower (second run: median 0.64 s, against 0.39 s unsqueezed just before; first run 1.69 s while pings were also being lost). Blocks between 12,000 and 13,300 B were not tested.
+
 ### Task 6: Independent review of the lwIP code
 
 - [ ] **Step 1:** Dispatch one fresh reviewer on the most capable model over `69fc132..HEAD`, with this plan's Review Focus. Ask it to check against the framework source: pcb lifetime around `tcp_abort`, which lists a live connection can be in, `tcpip_api_call` use without core locking, IPv4 matching, and the socket's state when `close()` follows.
