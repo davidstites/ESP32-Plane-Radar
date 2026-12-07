@@ -95,10 +95,10 @@ constexpr unsigned long kRadarRedrawIntervalMs = 250;
 /** GET /screenshot.bmp gives up if the transfer takes longer than this (a stalled client). */
 constexpr unsigned long kScreenshotDeadlineMs = 8000;
 /** Refuse a screenshot (503) when free heap or the largest free block is below these. A sanity
- *  check against an already-starved heap, not a TLS guarantee: the steady-state largest block
- *  (22-26 KB) is already below the 32-49 KB a handshake wants. */
+ *  check against an already-starved heap, not a TLS guarantee. The largest block normally ranges
+ *  from about 16 to 28 KB, so its floor sits below that range. */
 constexpr unsigned long kScreenshotMinFreeHeap = 30000;
-constexpr unsigned long kScreenshotMinLargestBlock = 16000;
+constexpr unsigned long kScreenshotMinLargestBlock = 12000;
 /** false = hide aircraft with alt_baro "ground"; true = show them too. */
 constexpr bool kAdsbShowGroundAircraft = false;
 
