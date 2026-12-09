@@ -139,6 +139,17 @@ TEST(AircraftParserTest, CallsignTrimmedAndHexFallback) {
   EXPECT_STREQ(parseOne(R"({"lat":1,"lon":2})").callsign, "");
 }
 
+TEST(AircraftParserTest, RegistrationUsedWhenNoCallsign) {
+  EXPECT_STREQ(
+      parseOne(R"({"lat":1,"lon":2,"flight":"KLM174","r":"PH-BXA","hex":"484f6d"})").callsign,
+      "KLM174");
+  EXPECT_STREQ(parseOne(R"({"lat":1,"lon":2,"r":"N51448","hex":"a67350"})").callsign, "N51448");
+  EXPECT_STREQ(
+      parseOne(R"({"lat":1,"lon":2,"flight":"    ","r":"N51448  ","hex":"a67350"})").callsign,
+      "N51448");
+  EXPECT_STREQ(parseOne(R"({"lat":1,"lon":2,"r":"    ","hex":"a67350"})").callsign, "a67350");
+}
+
 TEST(AircraftParserTest, TypeTruncatedTo4) {
   EXPECT_STREQ(parseOne(R"({"lat":1,"lon":2,"t":"A20NX"})").type, "A20N");
   EXPECT_STREQ(parseOne(R"({"lat":1,"lon":2,"t":"B38M"})").type, "B38M");

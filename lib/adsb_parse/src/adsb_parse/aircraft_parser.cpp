@@ -16,7 +16,8 @@ constexpr float kFlightLevelMinFt = 18000.0f;
 
 constexpr const char* kFilterKeys[] = {
     "lat", "lon", "true_heading", "mag_heading", "track", "dir", "gs",
-    "tas", "ias", "flight",       "hex",         "t",     "alt_baro", "alt_geom", "seen_pos",
+    "tas", "ias", "flight",       "r",           "hex",   "t",        "alt_baro", "alt_geom",
+    "seen_pos",
 };
 
 bool readJsonFloat(const JsonObject& obj, const char* key, float* out) {
@@ -153,6 +154,9 @@ uint16_t pickSpeedTagKnots(const JsonObject& plane) {
 
 void fillTagFields(Aircraft* ac, const JsonObject& plane) {
   copyJsonStringTrimmed(plane, "flight", ac->callsign, sizeof(ac->callsign));
+  if (ac->callsign[0] == '\0') {
+    copyJsonStringTrimmed(plane, "r", ac->callsign, sizeof(ac->callsign));
+  }
   if (ac->callsign[0] == '\0') {
     copyJsonStringTrimmed(plane, "hex", ac->callsign, sizeof(ac->callsign));
   }
