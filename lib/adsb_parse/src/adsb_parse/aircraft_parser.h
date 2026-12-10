@@ -45,6 +45,7 @@ void buildAircraftFilter(JsonDocument& filter);
 /**
  * Parse an adsb.fi v3 response held in memory into out (up to capacity entries).
  * Fails unless the JSON parses and has an "ac" array; out is only written on success.
+ * Targets with a non-ICAO ("~") address and no callsign or registration are left out.
  */
 ParseResult parseAircraft(const char* json, size_t len, bool include_ground, Aircraft* out,
                           size_t capacity);
