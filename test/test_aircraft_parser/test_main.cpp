@@ -150,6 +150,23 @@ TEST(AircraftParserTest, RegistrationUsedWhenNoCallsign) {
   EXPECT_STREQ(parseOne(R"({"lat":1,"lon":2,"r":"    ","hex":"a67350"})").callsign, "a67350");
 }
 
+TEST(AircraftParserTest, AnonymousNonIcaoTargetsHidden) {
+  // Room for exactly the three keepers: a hidden target must not use up a slot.
+  Aircraft out[3] = {};
+  const ParseResult r = parse(R"({"ac":[
+      {"lat":1,"lon":2,"hex":"~2b0268"},
+      {"lat":1,"lon":2,"hex":"~2b057b","flight":"    ","r":"  "},
+      {"lat":1,"lon":2,"hex":"~2b0001","flight":"N102UC"},
+      {"lat":1,"lon":2,"hex":"~2b0002","r":"N786TX"},
+      {"lat":1,"lon":2,"hex":"a00de7"}]})",
+                              out, 3);
+  ASSERT_TRUE(r.ok);
+  ASSERT_EQ(r.count, 3u);
+  EXPECT_STREQ(out[0].callsign, "N102UC");
+  EXPECT_STREQ(out[1].callsign, "N786TX");
+  EXPECT_STREQ(out[2].callsign, "a00de7");
+}
+
 TEST(AircraftParserTest, TypeTruncatedTo4) {
   EXPECT_STREQ(parseOne(R"({"lat":1,"lon":2,"t":"A20NX"})").type, "A20N");
   EXPECT_STREQ(parseOne(R"({"lat":1,"lon":2,"t":"B38M"})").type, "B38M");

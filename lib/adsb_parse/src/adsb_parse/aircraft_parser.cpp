@@ -187,6 +187,11 @@ size_t extractAircraft(JsonDocument& doc, bool include_ground, Aircraft* out,
     out[n].speed_kts = pickSpeedTagKnots(plane);
     out[n].pos_age_ms = pickPosAgeMs(plane);
     fillTagFields(&out[n], plane);
+    // A label that is still a "~" address means a TIS-B/radar track with no identity,
+    // often a lagging copy of a plane already listed. Not counted, so the slot is reused.
+    if (out[n].callsign[0] == '~') {
+      continue;
+    }
     ++n;
   }
   return n;

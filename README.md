@@ -105,7 +105,8 @@ Range and unit choice persist across reboot (`planeradar` NVS namespace).
 
 ### Aircraft
 
-- **Inside the outer ring** — red heading triangle, magenta speed vector (clipped at the ring), callsign / type / altitude tags
+- **Inside the outer ring** — red heading triangle, magenta speed vector (clipped at the ring), callsign / type / altitude tags. The name line is the callsign, else the registration, else the hex address
+- **Not shown** — TIS-B / radar tracks with neither a callsign nor a registration (their address starts with `~`); they are often lagging copies of a plane already on screen
 - **Outside the ring** (still within ADS-B fetch) — small **red dot on the screen rim** at the correct bearing (direction cue; not distance-accurate past the ring)
 - **Tags** — placed toward the **center**: west (left) → tag on the **right** of the symbol; east (right) → tag on the **left**
 - **Tag spacing** — each tag prefers that spot but moves (other side, shifted up/down, above/below) to avoid covering another tag or aircraft, nearest-to-center aircraft first; a tag keeps its spot while it stays free. In a crowd at a wide range some overlap is unavoidable, and the nearer aircraft's tag is drawn on top
