@@ -204,10 +204,15 @@ void drawBoldRunwayLabel(lgfx::LGFXBase& gfx, const char* ident, const char* ica
   gfx.fillRect(left, top, tw + kLabelPadX * 2 + radar::kRunwayLabelDotSlotPx, th + kLabelPadY,
                radar::kColorBackground);
 
+  const int dot_x = left + 1 + radar::kRunwayLabelDotRadiusPx;
+  const int dot_y = my - s_cap_center_above_bottom_px;
   const metar_parse::Category category = services::metar::category(icao);
   if (category != metar_parse::Category::kUnknown) {
-    gfx.fillCircle(left + 1 + radar::kRunwayLabelDotRadiusPx, my - s_cap_center_above_bottom_px,
-                   radar::kRunwayLabelDotRadiusPx, flightCategoryColor(category));
+    gfx.fillCircle(dot_x, dot_y, radar::kRunwayLabelDotRadiusPx, flightCategoryColor(category));
+  } else if (services::metar::noRecentReport(icao)) {
+    gfx.drawCircle(dot_x, dot_y, radar::kRunwayLabelDotRadiusPx,
+                   panelColor565(radar::kNoReportRingR, radar::kNoReportRingG,
+                                 radar::kNoReportRingB));
   }
 
   gfx.setTextColor(radar::kColorRunwayLabel, radar::kColorBackground);

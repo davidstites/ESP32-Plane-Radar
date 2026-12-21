@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdio>
 #include <cstring>
 #include <sstream>
 #include <string>
@@ -11,6 +12,7 @@ using metar_parse::Category;
 using metar_parse::extractStations;
 using metar_parse::kMaxStations;
 using metar_parse::parseStations;
+using metar_parse::SiteId;
 using metar_parse::Station;
 
 namespace {
@@ -184,6 +186,170 @@ TEST(MetarRequestPath, ZeroSizeBufferIsNeverWritten) {
   char guard[4] = {'x', 'x', 'x', 'x'};
   EXPECT_FALSE(metar_parse::buildRequestPath(guard, 0, ids, 1));
   EXPECT_EQ(guard[0], 'x');
+}
+
+TEST(StationInfoPath, JoinsIdsWithCommas) {
+  const char* ids[] = {"KSFO", "KE16"};
+  char path[128];
+  ASSERT_TRUE(metar_parse::buildStationInfoPath(path, sizeof(path), ids, 2));
+  EXPECT_STREQ(path, "/api/data/stationinfo?ids=KSFO,KE16&format=json");
+}
+
+TEST(StationInfoPath, NoIdsFails) {
+  char path[16] = "junk";
+  EXPECT_FALSE(metar_parse::buildStationInfoPath(path, sizeof(path), nullptr, 0));
+  EXPECT_STREQ(path, "");
+}
+
+TEST(StationInfoPath, FailsAndEmptiesWhenItDoesNotFit) {
+  const char* ids[] = {"KSFO"};
+  char path[42];  // the path is 42 characters, so it needs 43 with the terminator
+  EXPECT_FALSE(metar_parse::buildStationInfoPath(path, sizeof(path), ids, 1));
+  EXPECT_STREQ(path, "");
+}
+
+TEST(MetarSites, KeepsOnlyStationsListingAMetarSite) {
+  const std::string json =
+      R"([{"icaoId":"KE16","siteType":["METAR"],"site":"San Martin"},)"
+      R"({"icaoId":"KSJC","siteType":["METAR","TAF"]},)"
+      R"({"icaoId":"KTAF","siteType":["TAF"]},)"
+      R"({"icaoId":"KNOT"},)"
+      R"({"icaoId":"KODD","siteType":"METAR"}])";
+  SiteId out[kMaxStations];
+  const auto result = metar_parse::parseMetarSites(json, out, kMaxStations);
+  ASSERT_TRUE(result.ok);
+  ASSERT_EQ(result.count, 2u);
+  EXPECT_STREQ(out[0].icao, "KE16");
+  EXPECT_STREQ(out[1].icao, "KSJC");
+}
+
+TEST(MetarSites, SkipsEntriesWithoutAUsableId) {
+  const std::string json =
+      R"([{"siteType":["METAR"]},{"icaoId":"","siteType":["METAR"]},)"
+      R"({"icaoId":"TOOLONG","siteType":["METAR"]},{"icaoId":"K1O2","siteType":["METAR"]}])";
+  SiteId out[kMaxStations];
+  const auto result = metar_parse::parseMetarSites(json, out, kMaxStations);
+  ASSERT_TRUE(result.ok);
+  ASSERT_EQ(result.count, 1u);
+  EXPECT_STREQ(out[0].icao, "K1O2");
+}
+
+TEST(MetarSites, StopsAtCapacity) {
+  const std::string json =
+      R"([{"icaoId":"KAAA","siteType":["METAR"]},{"icaoId":"KBBB","siteType":["METAR"]},)"
+      R"({"icaoId":"KCCC","siteType":["METAR"]}])";
+  SiteId out[2];
+  const auto result = metar_parse::parseMetarSites(json, out, 2);
+  ASSERT_TRUE(result.ok);
+  EXPECT_EQ(result.count, 2u);
+}
+
+TEST(MetarSites, EmptyArrayIsSuccessWithNoSites) {
+  SiteId out[kMaxStations];
+  const auto result = metar_parse::parseMetarSites(std::string("[]"), out, kMaxStations);
+  EXPECT_TRUE(result.ok);
+  EXPECT_EQ(result.count, 0u);
+  EXPECT_EQ(result.error, nullptr);
+}
+
+TEST(MetarSites, RejectsNonArrayJson) {
+  SiteId out[kMaxStations];
+  const auto result = metar_parse::parseMetarSites(std::string(R"({"error":"x"})"), out, kMaxStations);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error, nullptr);
+}
+
+TEST(MetarSites, RejectsBrokenJson) {
+  SiteId out[kMaxStations];
+  const auto result = metar_parse::parseMetarSites(std::string(R"([{"icaoId":)"), out, kMaxStations);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error, nullptr);
+}
+
+TEST(MetarSites, ReadsFromAStream) {
+  std::istringstream stream(R"([{"icaoId":"KE16","siteType":["METAR"]}])");
+  SiteId out[kMaxStations];
+  const auto result = metar_parse::parseMetarSites(stream, out, kMaxStations);
+  ASSERT_TRUE(result.ok);
+  ASSERT_EQ(result.count, 1u);
+  EXPECT_STREQ(out[0].icao, "KE16");
+}
+
+TEST(SiteCache, EverythingIsUncheckedWhenNew) {
+  metar_parse::SiteCache cache;
+  const char* ids[] = {"KE16", "KSJC"};
+  const char* out[4];
+  EXPECT_EQ(cache.unchecked(ids, 2, out, 4), 2u);
+  EXPECT_STREQ(out[0], "KE16");
+  EXPECT_STREQ(out[1], "KSJC");
+  EXPECT_FALSE(cache.hasMetarStation("KE16"));
+}
+
+TEST(SiteCache, ALookupMarksEveryRequestedIdChecked) {
+  metar_parse::SiteCache cache;
+  const char* ids[] = {"KE16", "KPVT"};  // KPVT has no weather station
+  SiteId sites[1];
+  strcpy(sites[0].icao, "KE16");
+  cache.recordLookup(ids, 2, sites, 1);
+  const char* out[4];
+  EXPECT_EQ(cache.unchecked(ids, 2, out, 4), 0u);
+  EXPECT_TRUE(cache.hasMetarStation("KE16"));
+  EXPECT_FALSE(cache.hasMetarStation("KPVT"));
+}
+
+TEST(SiteCache, OnlyAsksAboutIdsItHasNotSeen) {
+  metar_parse::SiteCache cache;
+  const char* first[] = {"KE16"};
+  cache.recordLookup(first, 1, nullptr, 0);
+  const char* ids[] = {"KE16", "KSJC", "KPAO"};
+  const char* out[4];
+  ASSERT_EQ(cache.unchecked(ids, 3, out, 4), 2u);
+  EXPECT_STREQ(out[0], "KSJC");
+  EXPECT_STREQ(out[1], "KPAO");
+}
+
+TEST(SiteCache, UncheckedStopsAtTheOutputCapacity) {
+  metar_parse::SiteCache cache;
+  const char* ids[] = {"KAAA", "KBBB", "KCCC"};
+  const char* out[2];
+  EXPECT_EQ(cache.unchecked(ids, 3, out, 2), 2u);
+}
+
+TEST(SiteCache, ClearForgetsEverything) {
+  metar_parse::SiteCache cache;
+  const char* ids[] = {"KE16"};
+  SiteId sites[1];
+  strcpy(sites[0].icao, "KE16");
+  cache.recordLookup(ids, 1, sites, 1);
+  cache.clear();
+  const char* out[1];
+  EXPECT_EQ(cache.unchecked(ids, 1, out, 1), 1u);
+  EXPECT_FALSE(cache.hasMetarStation("KE16"));
+}
+
+TEST(SiteCache, WhenFullItStopsRecordingAndStopsAsking) {
+  metar_parse::SiteCache cache;
+  for (size_t i = 0; i < metar_parse::kMaxSiteCache; ++i) {
+    char id[5];
+    snprintf(id, sizeof(id), "K%03zu", i);
+    const char* one[] = {id};
+    cache.recordLookup(one, 1, nullptr, 0);
+  }
+  const char* extra[] = {"KZZZ"};
+  cache.recordLookup(extra, 1, nullptr, 0);  // dropped: no room
+  const char* out[1];
+  EXPECT_EQ(cache.unchecked(extra, 1, out, 1), 0u);  // and never worth another request
+  EXPECT_FALSE(cache.hasMetarStation("KZZZ"));
+}
+
+TEST(SiteCache, ARepeatedIdIsRecordedOnce) {
+  metar_parse::SiteCache cache;
+  const char* ids[] = {"KE16", "KE16"};
+  SiteId sites[1];
+  strcpy(sites[0].icao, "KE16");
+  cache.recordLookup(ids, 2, sites, 1);
+  cache.recordLookup(ids, 2, sites, 1);
+  EXPECT_TRUE(cache.hasMetarStation("KE16"));
 }
 
 int main(int argc, char** argv) {

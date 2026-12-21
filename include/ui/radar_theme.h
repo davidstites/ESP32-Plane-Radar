@@ -94,6 +94,10 @@ constexpr uint8_t kRunwayLabelB = 230;
 constexpr int kRunwayLabelDotRadiusPx = 2;
 constexpr int kRunwayLabelDotSlotPx = 9;
 /** Flight category colors as seen on screen (VFR green, MVFR blue, IFR red, LIFR magenta). */
+/** Hollow ring in place of the dot: the airport has a weather station, but no recent report. */
+constexpr uint8_t kNoReportRingR = 150;
+constexpr uint8_t kNoReportRingG = 150;
+constexpr uint8_t kNoReportRingB = 150;
 constexpr uint8_t kFcVfrR = 0;
 constexpr uint8_t kFcVfrG = 220;
 constexpr uint8_t kFcVfrB = 0;
