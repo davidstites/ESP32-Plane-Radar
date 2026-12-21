@@ -266,6 +266,22 @@ TEST(MetarSites, RejectsBrokenJson) {
   EXPECT_NE(result.error, nullptr);
 }
 
+TEST(MetarSites, RejectsBrokenJsonFromAnLvalueString) {
+  const std::string json = R"([{"icaoId":)";
+  SiteId out[kMaxStations];
+  const auto result = metar_parse::parseMetarSites(json, out, kMaxStations);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error, nullptr);
+}
+
+TEST(MetarSites, RejectsBrokenJsonFromAStream) {
+  std::istringstream stream(R"([{"icaoId":)");
+  SiteId out[kMaxStations];
+  const auto result = metar_parse::parseMetarSites(stream, out, kMaxStations);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error, nullptr);
+}
+
 TEST(MetarSites, ReadsFromAStream) {
   std::istringstream stream(R"([{"icaoId":"KE16","siteType":["METAR"]}])");
   SiteId out[kMaxStations];
