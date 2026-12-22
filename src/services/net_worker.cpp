@@ -27,22 +27,33 @@ radar_geo::ViewKey currentView() {
   return {location::lat(), location::lon(), ui::radar::rangeCurrent().outer_km};
 }
 
-/** METAR flight categories for the airports labeled on screen, retried on failure. */
+/** Run request up to kFeedAttempts times, backing off between tries. */
+template <typename Request>
+bool withRetries(Request request) {
+  for (int attempt = 0; attempt < net_schedule::kFeedAttempts; ++attempt) {
+    if (attempt > 0) {
+      vTaskDelay(pdMS_TO_TICKS(net_schedule::retryBackoffMs(attempt)));
+    }
+    if (request()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * METAR flight categories for the airports labeled on screen, then which of them have a
+ * weather station at all (so a silent one can be told from none), each retried on failure.
+ */
 bool refreshMetars() {
   const char* icaos[metar_parse::kMaxStations];
   const size_t count = ui::runway::snapshotLabelIcaos(icaos, metar_parse::kMaxStations);
   if (count == 0) {
     return true;  // no airport in view: nothing to ask
   }
-  for (int attempt = 0; attempt < net_schedule::kFeedAttempts; ++attempt) {
-    if (attempt > 0) {
-      vTaskDelay(pdMS_TO_TICKS(net_schedule::retryBackoffMs(attempt)));
-    }
-    if (metar::fetch(icaos, count)) {
-      return true;
-    }
-  }
-  return false;
+  const bool reports_ok = withRetries([&] { return metar::fetch(icaos, count); });
+  const bool sites_ok = withRetries([&] { return metar::fetchSites(icaos, count); });
+  return reports_ok && sites_ok;
 }
 
 /**
@@ -71,6 +82,8 @@ void workerTask(void*) {
                                      config::kFeedRetryMs, config::kViewSettleMs, config::kOtaFirstCheckMs,
                                      config::kOtaIntervalMs, config::kOtaRetryMs, config::kOtaQuickRetryMs});
   radar_geo::ViewKey last_view = currentView();
+  double last_lat = location::lat();
+  double last_lon = location::lon();
   bool last_show_precip = ui::radar::showPrecip();
   for (;;) {
     // No fetching for the placeholder location while the setup QR screen is showing.
@@ -84,6 +97,13 @@ void workerTask(void*) {
     if (!radar_geo::sameView(view, last_view)) {
       scheduler.onViewChanged(now);
       last_view = view;
+    }
+    // Airports do not move: a zoom only adds lookups for newly visible ones, and a new
+    // location (saved from the setup page) starts over.
+    if (view.center_lat != last_lat || view.center_lon != last_lon) {
+      metar::resetSites();
+      last_lat = view.center_lat;
+      last_lon = view.center_lon;
     }
     // Turning the radar layer on needs its image: treat it like a view change.
     const bool show_precip = ui::radar::showPrecip();
