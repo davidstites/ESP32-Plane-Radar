@@ -28,9 +28,16 @@ constexpr size_t kPngCapacity = 12 * 1024;
 /** The image reaches this many screen pixels from the center on each side. */
 constexpr int kHalfExtentPx = ui::radar::kSize / 2;
 
-// Written by the network task, read by the render loop; s_mutex guards all three.
+/**
+ * A grid older than this is not drawn. Refreshes come every 15 minutes, so this survives one
+ * missed refresh, but a long outage cannot leave old weather on the screen.
+ */
+constexpr uint32_t kMaxGridAgeMs = 30UL * 60UL * 1000UL;
+
+// Written by the network task, read by the render loop; s_mutex guards all four.
 nexrad::Grid s_grid;
 radar_geo::ViewKey s_view = {};
+uint32_t s_fetched_ms = 0;
 bool s_has_grid = false;
 SemaphoreHandle_t s_mutex = nullptr;
 
@@ -112,6 +119,7 @@ bool fetch(const radar_geo::ViewKey& view, float outer_km) {
         // The panel is round: cells beyond the outer ring are never drawn.
         s_grid.maskOutsideDisc(ui::radar::kGridOuterRadius / 2);
         s_view = view;
+        s_fetched_ms = millis();
         s_has_grid = true;
       }
       xSemaphoreGive(s_mutex);
@@ -133,7 +141,7 @@ bool fetch(const radar_geo::ViewKey& view, float outer_km) {
 
 const nexrad::Grid* lock(radar_geo::ViewKey* view) {
   xSemaphoreTake(s_mutex, portMAX_DELAY);
-  if (!s_has_grid) {
+  if (!s_has_grid || !nexrad::isFresh(s_fetched_ms, millis(), kMaxGridAgeMs)) {
     return nullptr;
   }
   *view = s_view;

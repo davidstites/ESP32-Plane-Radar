@@ -1,5 +1,7 @@
 #include "nexrad_decode/precip_grid.h"
 
+#include <algorithm>
+
 namespace nexrad {
 
 namespace {
@@ -7,19 +9,35 @@ namespace {
 constexpr uint8_t kMinOpaqueAlpha = 16;
 constexpr int kStrongRed = 150;
 constexpr int kLowGreenForHeavy = 120;
+/** Channel spread below this is a grayish clear-air return, not precipitation. */
+constexpr int kMinColorSpread = 60;
+/** Warm colors (yellow through red) must be at least this vivid; dull khaki is a weak echo. */
+constexpr int kMinWarmSpread = 100;
 
 bool inside(int x, int y) { return x >= 0 && x < kGridDim && y >= 0 && y < kGridDim; }
 
 }  // namespace
 
-Level classifyColor(uint8_t alpha, uint8_t r, uint8_t g, uint8_t /*b*/) {
+Level classifyColor(uint8_t alpha, uint8_t r, uint8_t g, uint8_t b) {
   if (alpha < kMinOpaqueAlpha) {
     return Level::kNone;
   }
+  const int hi = std::max({int{r}, int{g}, int{b}});
+  const int lo = std::min({int{r}, int{g}, int{b}});
+  if (hi - lo < kMinColorSpread) {
+    return Level::kNone;
+  }
   if (r > kStrongRed) {
+    if (hi - lo < kMinWarmSpread) {
+      return Level::kNone;
+    }
     return g < kLowGreenForHeavy ? Level::kHeavy : Level::kModerate;
   }
   return Level::kLight;
+}
+
+bool isFresh(uint32_t fetched_ms, uint32_t now_ms, uint32_t max_age_ms) {
+  return static_cast<uint32_t>(now_ms - fetched_ms) <= max_age_ms;
 }
 
 void Grid::clear() {

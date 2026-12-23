@@ -95,6 +95,48 @@ TEST(NexradClassify, RedsAndMagentasAreHeavy) {
   EXPECT_EQ(nexrad::classifyColor(255, 151, 119, 0), Level::kHeavy);
 }
 
+// Clear-air returns come back as the palette's weakest, grayish colors, recorded from a
+// cloudless day. They are not precipitation and must not be drawn.
+TEST(NexradClassify, GrayishClearAirReturnsAreNone) {
+  EXPECT_EQ(nexrad::classifyColor(255, 207, 210, 180), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 199, 202, 166), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 154, 162, 180), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 120, 134, 174), Level::kNone);  // spread 54
+}
+
+// Dull khaki returns sit just above the gray cutoff; real yellow and orange are vivid.
+TEST(NexradClassify, DullWarmColorsAreNone) {
+  EXPECT_EQ(nexrad::classifyColor(255, 157, 154, 96), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 152, 148, 87), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 160, 157, 100), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 220, 121, 122), Level::kNone);      // spread 99
+  EXPECT_EQ(nexrad::classifyColor(255, 220, 120, 120), Level::kModerate);  // spread 100
+  EXPECT_EQ(nexrad::classifyColor(255, 200, 40, 100), Level::kHeavy);
+}
+
+TEST(NexradClassify, RainBluesStayLight) {
+  EXPECT_EQ(nexrad::classifyColor(255, 99, 118, 168), Level::kLight);  // spread 69
+  EXPECT_EQ(nexrad::classifyColor(255, 67, 97, 162), Level::kLight);
+  EXPECT_EQ(nexrad::classifyColor(255, 100, 140, 160), Level::kLight);  // spread exactly 60
+  EXPECT_EQ(nexrad::classifyColor(255, 100, 139, 159), Level::kNone);   // spread 59
+}
+
+// ---- isFresh ---------------------------------------------------------------------------
+
+TEST(NexradFresh, WithinTheMaximumAgeIsFresh) {
+  EXPECT_TRUE(nexrad::isFresh(1000, 1000, 500));
+  EXPECT_TRUE(nexrad::isFresh(1000, 1500, 500));  // exactly the maximum age
+}
+
+TEST(NexradFresh, OlderThanTheMaximumAgeIsStale) {
+  EXPECT_FALSE(nexrad::isFresh(1000, 1501, 500));
+}
+
+TEST(NexradFresh, SurvivesTheMillisecondCounterWrapping) {
+  EXPECT_TRUE(nexrad::isFresh(0xFFFFFF00u, 0x00000050u, 500));   // 336 ms across the wrap
+  EXPECT_FALSE(nexrad::isFresh(0xFFFFFF00u, 0x00000300u, 500));  // 768 ms across the wrap
+}
+
 // ---- Grid ------------------------------------------------------------------------------
 
 TEST(NexradGrid, StartsEmptyAndHoldsEachLevel) {
@@ -170,9 +212,10 @@ TEST(NexradDecode, RecordedRadarImageDecodesToTheExpectedLevels) {
   Grid grid;
   ASSERT_EQ(decode(&png, &grid), DecodeResult::kOk);
   // Counted independently with a Python decoder over the same file.
-  EXPECT_EQ(grid.count(Level::kNone), 12354u);
-  EXPECT_EQ(grid.count(Level::kLight), 2035u);
-  EXPECT_EQ(grid.count(Level::kModerate), 11u);
+  // The fixture's 15 palette entries that are grayish clear-air returns count as none.
+  EXPECT_EQ(grid.count(Level::kNone), 12374u);
+  EXPECT_EQ(grid.count(Level::kLight), 2026u);
+  EXPECT_EQ(grid.count(Level::kModerate), 0u);
   EXPECT_EQ(grid.count(Level::kHeavy), 0u);
 }
 
@@ -274,11 +317,14 @@ TEST(NexradDecode, JoinsImageDataSplitAcrossManyChunks) {
 TEST(NexradDecode, MissingTransparencyTableMeansEveryColorIsOpaque) {
   Spec spec = baseSpec();
   spec.transparency.clear();
+  spec.palette[0] = 20;  // index 0 green instead of black, which is grayish and so none
+  spec.palette[1] = 200;
+  spec.palette[2] = 20;
   fillPattern(&spec);
   std::vector<uint8_t> png = png_builder::build(spec);
   Grid grid;
   ASSERT_EQ(decode(&png, &grid), DecodeResult::kOk);
-  // Index 0 is black, opaque and not red: light, not none.
+  // Index 0 is green and opaque: light, not none.
   EXPECT_NE(grid.count(Level::kLight), 0u);
   for (int y = 0; y < kGridDim; ++y) {
     for (int x = 0; x < kGridDim; ++x) {
