@@ -14,7 +14,8 @@ enum class Level : uint8_t { kNone = 0, kLight, kModerate, kHeavy };
  * Precipitation level of one radar pixel from its palette color: transparent is none; red and
  * magenta are heavy; yellow and orange are moderate; green, cyan and blue are light. The
  * palette's weakest bins are grayish (clear-air returns from dust, insects and ground
- * clutter), so a color whose channels differ by less than 60 is none.
+ * clutter), so a color whose channels differ by less than 60 is none, and so is a warm
+ * color (red above 150) whose channels differ by less than 100.
  */
 Level classifyColor(uint8_t alpha, uint8_t r, uint8_t g, uint8_t b);
 

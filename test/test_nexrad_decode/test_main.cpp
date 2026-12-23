@@ -104,6 +104,16 @@ TEST(NexradClassify, GrayishClearAirReturnsAreNone) {
   EXPECT_EQ(nexrad::classifyColor(255, 120, 134, 174), Level::kNone);  // spread 54
 }
 
+// Dull khaki returns sit just above the gray cutoff; real yellow and orange are vivid.
+TEST(NexradClassify, DullWarmColorsAreNone) {
+  EXPECT_EQ(nexrad::classifyColor(255, 157, 154, 96), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 152, 148, 87), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 160, 157, 100), Level::kNone);
+  EXPECT_EQ(nexrad::classifyColor(255, 220, 121, 122), Level::kNone);      // spread 99
+  EXPECT_EQ(nexrad::classifyColor(255, 220, 120, 120), Level::kModerate);  // spread 100
+  EXPECT_EQ(nexrad::classifyColor(255, 200, 40, 100), Level::kHeavy);
+}
+
 TEST(NexradClassify, RainBluesStayLight) {
   EXPECT_EQ(nexrad::classifyColor(255, 99, 118, 168), Level::kLight);  // spread 69
   EXPECT_EQ(nexrad::classifyColor(255, 67, 97, 162), Level::kLight);
