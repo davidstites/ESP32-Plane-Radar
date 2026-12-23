@@ -12,9 +12,17 @@ enum class Level : uint8_t { kNone = 0, kLight, kModerate, kHeavy };
 
 /**
  * Precipitation level of one radar pixel from its palette color: transparent is none; red and
- * magenta are heavy; yellow and orange are moderate; green, cyan and blue are light.
+ * magenta are heavy; yellow and orange are moderate; green, cyan and blue are light. The
+ * palette's weakest bins are grayish (clear-air returns from dust, insects and ground
+ * clutter), so a color whose channels differ by less than 60 is none.
  */
 Level classifyColor(uint8_t alpha, uint8_t r, uint8_t g, uint8_t b);
+
+/**
+ * True if something stamped at fetched_ms is at most max_age_ms old at now_ms. Both are
+ * millisecond counter values; the subtraction is correct across the counter wrapping.
+ */
+bool isFresh(uint32_t fetched_ms, uint32_t now_ms, uint32_t max_age_ms);
 
 /** kGridDim x kGridDim precipitation levels, two bits per cell. */
 class Grid {
